@@ -1,7 +1,7 @@
 import { requirePortalRole } from "@/lib/auth/access";
 import { createClient } from "@/lib/supabase/server";
 import { PortalShell } from "@/components/portal-shell";
-import { createCohort, openCohortForApplications, reviewEnrolment } from "./actions";
+import { createCohort, openCohortForApplications, reviewEnrolment, scheduleCohort } from "./actions";
 
 type SchoolRow = {
   id: string;
@@ -111,6 +111,9 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
     created: "Your cohort has been created as a draft.",
     opened: "Applications are now open for that cohort.",
     state: "Only draft cohorts can be opened for applications.",
+    scheduled: "The cohort has been scheduled.",
+    "schedule-invalid": "Enter a future start time and an end time after the start.",
+    "not-ready": "A cohort must reach its verified-student target before it can be scheduled.",
     invalid: "Check the cohort name and target. The target must be between 1 and 500.",
     forbidden: "Your account does not have permission to create cohorts.",
     school: "Choose an approved school connected to your organisation.",
@@ -266,6 +269,14 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
                         <form action={openCohortForApplications} className="mt-3">
                           <input type="hidden" name="cohort_id" value={cohort.id} />
                           <button type="submit" className="rounded-full border border-forest/25 px-3 py-2 text-[10px] font-semibold text-forest hover:bg-mint">Open applications</button>
+                        </form>
+                      ) : null}
+                      {canCreateCohorts && cohort.status === "ready" ? (
+                        <form action={scheduleCohort} className="mt-3 grid min-w-[220px] gap-2 text-left">
+                          <input type="hidden" name="cohort_id" value={cohort.id} />
+                          <label className="text-[10px] font-semibold text-ink/55">Start date and time<input required type="datetime-local" name="starts_at" className="mt-1 w-full rounded-lg border border-ink/15 px-2 py-2 text-xs" /></label>
+                          <label className="text-[10px] font-semibold text-ink/55">End date and time<input required type="datetime-local" name="ends_at" className="mt-1 w-full rounded-lg border border-ink/15 px-2 py-2 text-xs" /></label>
+                          <button type="submit" className="rounded-full bg-forest px-3 py-2 text-[10px] font-semibold text-white hover:bg-[#104b3c]">Schedule cohort</button>
                         </form>
                       ) : null}
                     </div>
