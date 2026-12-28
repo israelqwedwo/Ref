@@ -125,3 +125,44 @@ export async function openCohortForApplications(formData: FormData) {
   revalidatePath("/student");
   redirect("/organisation?cohort=opened");
 }
+
+
+export async function reviewEnrolment(formData: FormData) {
+  const user = await requirePortalRole("organisation");
+  const enrolmentId = String(formData.get("enrolment_id") ?? "").trim();
+  const decision = String(formData.get("decision") ?? "");
+
+  if (!enrolmentId || !["verified", "waitlisted", "rejected"].includes(decision)) {
+    redirect("/organisation?review=invalid");
+  }
+
+  const supabase = await createClient();
+  const { data: reviewerMemberships, error: membershipError } = await supabase
+    .from("organisation_memberships")
+    .select("id")
+    .eq("user_id", user.id)
+    .in("role", ["owner", "super_admin", "programme_admin", "reviewer"]);
+
+  if (membershipError || !reviewerMemberships?.length) {
+    redirect("/organisation?review=forbidden");
+  }
+
+  const { data: updated, error: updateError } = await supabase
+    .from("enrolments")
+    .update({
+      status: decision,
+      reviewed_by: user.id,
+      reviewed_at: new Date().toISOString(),
+    })
+    .eq("id", enrolmentId)
+    .eq("status", "pending_review")
+    .select("id")
+    .maybeSingle();
+
+  if (updateError || !updated) redirect("/organisation?review=stale");
+
+  revalidatePath("/organisation");
+  revalidatePath("/student");
+  revalidatePath("/school");
+  redirect("/organisation?review=updated");
+}
