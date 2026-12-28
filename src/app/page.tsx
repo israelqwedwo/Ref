@@ -53,12 +53,17 @@ export default function HomePage() {
             <a className="transition hover:text-forest" href="#partners">Partners</a>
           </nav>
 
-          <a
-            href="#apply"
-            className="rounded-full bg-forest px-5 py-3 text-sm font-bold text-white transition hover:bg-[#104b3c] focus:outline-none focus:ring-2 focus:ring-forest focus:ring-offset-2"
-          >
-            Get involved <span aria-hidden="true">↗</span>
-          </a>
+          <div className="flex items-center gap-3">
+            <a href="/login" className="hidden rounded-full px-4 py-3 text-sm font-bold text-ink transition hover:text-forest sm:inline-flex">
+              Sign in
+            </a>
+            <a
+              href="#apply"
+              className="rounded-full bg-forest px-5 py-3 text-sm font-bold text-white transition hover:bg-[#104b3c] focus:outline-none focus:ring-2 focus:ring-forest focus:ring-offset-2"
+            >
+              Get involved <span aria-hidden="true">↗</span>
+            </a>
+          </div>
         </div>
       </header>
 
