@@ -31,6 +31,11 @@ const reviewAuditPath = new URL(
   import.meta.url,
 );
 const reviewAuditSql = readFileSync(reviewAuditPath, "utf8");
+const enrolmentInsertPath = new URL(
+  "../supabase/migrations/20270103000000_enrolment_insert_guards.sql",
+  import.meta.url,
+);
+const enrolmentInsertSql = readFileSync(enrolmentInsertPath, "utf8");
 
 const coreTables = [
   "organisations",
@@ -204,6 +209,15 @@ assert.ok(
 assert.ok(
   reviewAuditSql.includes("new.reviewed_by"),
   "Application review audit events must preserve reviewer attribution",
+);
+
+assert.ok(
+  enrolmentInsertSql.includes("revoke insert on public.enrolments from authenticated;"),
+  "Student inserts must not retain table-wide enrolment privileges",
+);
+assert.ok(
+  enrolmentInsertSql.includes("grant insert (cohort_id, student_id, application_note)"),
+  "Student applications may only set their cohort, own student profile, and application note",
 );
 
 console.log(`Database migration checks passed (${coreTables.length} RLS-protected core tables, privacy boundaries, readiness automation, guarded transitions, and review audit).`);
