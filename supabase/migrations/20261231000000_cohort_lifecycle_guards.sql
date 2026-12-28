@@ -2,8 +2,9 @@
 -- Tenant users may create cohorts, but status changes go through guarded RPCs;
 -- readiness transitions remain exclusively trigger-driven.
 
-revoke update, delete on public.cohorts from authenticated;
-grant insert on public.cohorts to authenticated;
+revoke insert, update, delete on public.cohorts from authenticated;
+grant insert (school_id, trade_id, title, target_size, created_by)
+  on public.cohorts to authenticated;
 
 create or replace function public.open_cohort_for_applications(p_cohort_id uuid)
 returns void
@@ -131,6 +132,12 @@ create policy "organisation members can manage cohorts"
   )
   with check (
     created_by = (select auth.uid())
+    and status = 'draft'
+    and starts_at is null
+    and ends_at is null
+    and ready_at is null
+    and shortfall_flag = false
+    and shortfall_detected_at is null
     and exists (
       select 1
       from public.schools s
