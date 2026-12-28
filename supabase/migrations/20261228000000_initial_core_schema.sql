@@ -187,13 +187,13 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $$
   select exists (
     select 1 from public.school_memberships m
     where m.school_id = target_school_id
       and m.user_id = (select auth.uid())
   );
-$;
+$$;
 
 -- Finance-only and other non-programme roles must not gain access to student PII.
 create or replace function public.is_org_programme_member(target_organisation_id uuid)
@@ -202,14 +202,14 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $$
   select exists (
     select 1 from public.organisation_memberships m
     where m.organisation_id = target_organisation_id
       and m.user_id = (select auth.uid())
       and m.role in ('owner', 'super_admin', 'programme_admin', 'reviewer')
   );
-$;
+$$;
 
 create or replace function public.can_access_student(target_student_id uuid)
 returns boolean
@@ -235,7 +235,7 @@ as $$
         or public.is_org_programme_member(s.organisation_id)
       )
   );
-$;
+$$;
 
 revoke all on function public.is_org_member(uuid) from public;
 revoke all on function public.is_school_member(uuid) from public;
