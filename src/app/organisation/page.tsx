@@ -22,6 +22,7 @@ type CohortRow = {
   status: string;
   target_size: number;
   starts_at: string | null;
+  shortfall_flag: boolean;
   trades: { name: string } | { name: string }[] | null;
 };
 
@@ -66,7 +67,7 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
   const { data: cohortData, error: cohortError } = schoolIds.length
     ? await supabase
         .from("cohorts")
-        .select("id, school_id, title, status, target_size, starts_at, trades(name)")
+        .select("id, school_id, title, status, target_size, starts_at, shortfall_flag, trades(name)")
         .in("school_id", schoolIds)
         .order("created_at", { ascending: false })
     : { data: [], error: null };
@@ -265,6 +266,7 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
                   <div key={cohort.id} className={`flex flex-wrap items-center justify-between gap-3 p-5 ${index ? "border-t border-ink/10" : ""}`}>
                     <div><p className="font-semibold">{cohort.title}</p><p className="mt-1 text-xs text-ink/50">{relationName(cohort.trades)} · {schools.find((school) => school.id === cohort.school_id)?.name ?? "School"}</p></div>
                     <div className="text-right"><span className="rounded-full bg-paper px-3 py-1 text-[10px] font-bold capitalize">{label(cohort.status)}</span><p className="mt-2 text-xs text-ink/50">Target: {cohort.target_size}</p>
+                      {cohort.shortfall_flag ? <p className="mt-2 text-[10px] font-semibold text-amber-700">Below target — review enrolment shortfall</p> : null}
                       {canCreateCohorts && cohort.status === "draft" ? (
                         <form action={openCohortForApplications} className="mt-3">
                           <input type="hidden" name="cohort_id" value={cohort.id} />
