@@ -250,8 +250,8 @@ export default function HomePage() {
             School applications and student enrolment will have separate guided journeys in the platform.
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <a href="mailto:hello@example.org?subject=School%20application" className="rounded-full bg-forest px-7 py-4 text-sm font-bold text-white transition hover:bg-[#104b3c]">School application ↗</a>
-            <a href="mailto:hello@example.org?subject=Student%20enquiry" className="rounded-full border border-ink/15 px-7 py-4 text-sm font-bold transition hover:border-forest hover:text-forest">Student enquiry ↗</a>
+            <a href="#apply" className="rounded-full bg-forest px-7 py-4 text-sm font-bold text-white transition hover:bg-[#104b3c]">School application ↗</a>
+            <a href="#apply" className="rounded-full border border-ink/15 px-7 py-4 text-sm font-bold transition hover:border-forest hover:text-forest">Student enquiry ↗</a>
           </div>
           <p className="mt-5 text-[11px] text-ink/40">Contact links are temporary until the programme&apos;s official contact details and application workflows are configured.</p>
         </div>
