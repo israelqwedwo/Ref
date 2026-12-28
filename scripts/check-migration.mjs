@@ -38,6 +38,7 @@ const requiredInvariants = [
   "using (public.can_access_student(student_id))",
   "status = 'pending_review'",
   "grant insert on public.enrolments to authenticated",
+  "reviewed_by = (select auth.uid())",
   "from anon, authenticated;",
 ];
 
