@@ -111,7 +111,6 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
     created: "Your cohort has been created as a draft.",
     opened: "Applications are now open for that cohort.",
     state: "Only draft cohorts can be opened for applications.",
-    opened: "Applications are now open for that cohort.",
     invalid: "Check the cohort name and target. The target must be between 1 and 500.",
     forbidden: "Your account does not have permission to create cohorts.",
     school: "Choose an approved school connected to your organisation.",
