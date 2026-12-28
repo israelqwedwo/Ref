@@ -26,6 +26,11 @@ const reviewGuardPath = new URL(
   import.meta.url,
 );
 const reviewGuardSql = readFileSync(reviewGuardPath, "utf8");
+const reviewAuditPath = new URL(
+  "../supabase/migrations/20270102000000_enrolment_review_audit.sql",
+  import.meta.url,
+);
+const reviewAuditSql = readFileSync(reviewAuditPath, "utf8");
 
 const coreTables = [
   "organisations",
@@ -175,4 +180,21 @@ assert.ok(
   "The application review guard must run on every enrolment update",
 );
 
-console.log(`Database migration checks passed (${coreTables.length} RLS-protected core tables, privacy boundaries, readiness automation, and guarded workflow transitions).`);
+assert.ok(
+  reviewAuditSql.includes("create table public.enrolment_review_events"),
+  "Application decisions must be captured in an audit table",
+);
+assert.ok(
+  reviewAuditSql.includes("alter table public.enrolment_review_events enable row level security;"),
+  "Application review audit records must be protected by RLS",
+);
+assert.ok(
+  reviewAuditSql.includes("after update of status on public.enrolments"),
+  "Application review audit events must be written from the database transition",
+);
+assert.ok(
+  reviewAuditSql.includes("new.reviewed_by"),
+  "Application review audit events must preserve reviewer attribution",
+);
+
+console.log(`Database migration checks passed (${coreTables.length} RLS-protected core tables, privacy boundaries, readiness automation, guarded transitions, and review audit).`);
