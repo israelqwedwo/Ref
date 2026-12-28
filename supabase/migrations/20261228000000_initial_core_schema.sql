@@ -414,7 +414,8 @@ create policy "authorised organisation reviewers can update enrolments"
     )
   )
   with check (
-    exists (
+    reviewed_by = (select auth.uid())
+    and exists (
       select 1
       from public.cohorts c
       join public.schools s on s.id = c.school_id
