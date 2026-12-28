@@ -23,7 +23,6 @@ export async function applyToCohort(formData: FormData) {
   const { error } = await supabase.from("enrolments").insert({
     cohort_id: cohortId,
     student_id: student.id,
-    status: "pending_review",
   });
 
   if (error?.code === "23505") redirect("/student?application=duplicate");
