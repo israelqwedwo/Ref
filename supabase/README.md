@@ -1,0 +1,35 @@
+# Database migrations
+
+This directory contains ordered Supabase PostgreSQL migrations.
+
+## Applying migrations
+
+1. Create a Supabase project and configure its project URL and public anon key in the application environment.
+2. Install and authenticate the Supabase CLI on a trusted development machine.
+3. Link the CLI to the intended Supabase project.
+4. Review the SQL migration and the organisation's privacy/safeguarding requirements.
+5. Apply migrations with `supabase db push`.
+
+Do not paste database passwords, service-role keys, or access tokens into chat or commit them to Git.
+
+## Initial core schema
+
+The first migration establishes organisations, profiles, organisation and school memberships, schools, trades, cohorts, student profiles, and cohort enrolments. Row Level Security is enabled on every table.
+
+The migration intentionally does not provide client-side writes for organisation or membership provisioning. Those operations must be performed by trusted server-side administration after the organisation confirms its onboarding and role-granting process.
+
+The initial policies are a security baseline, not a substitute for a full permission and safeguarding review. In particular, decide whether school staff should see identifiable student enrolment details before enabling school accounts in production.
+
+## Authentication setup
+
+The application currently supports email/password sign-in for accounts that have already been provisioned. It does not expose public account creation yet.
+
+For an initial development environment:
+
+1. Enable the Email provider in Supabase Authentication.
+2. Create test users through the Supabase dashboard or a trusted invitation workflow.
+3. Apply the core schema migration before testing portal routing; the user-profile trigger creates a matching `public.profiles` row when an Auth user is created.
+4. Add the project URL and anon/public key to the deployment environment as `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+5. Keep service-role credentials out of browser bundles and source control. They are not required for the current sign-in flow.
+
+Organisation and school memberships must be provisioned through a trusted administrative process. Do not grant roles by accepting a role name from a browser form. Student self-registration and password recovery will be implemented as separate reviewed workflows.

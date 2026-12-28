@@ -1,116 +1,98 @@
-# Vocational Training Cohort Platform
+# Vocational Training Platform
 
-A platform for coordinating vocational training programmes across schools, tracking student applications and verification, unlocking school cohorts, documenting training outcomes, and managing partner support and donations.
+A secure programme management platform connecting an organisation, participating schools, and students to practical vocational training.
 
-## Product goals
+The product combines a public impact website with three authenticated experiences: organisation administration, school management, and student self-service.
 
-- Help schools apply to participate in vocational training programmes.
-- Let students register under an approved school.
-- Allow authorised administrators and teachers to verify student applications.
-- Track verified enrolment against each school's cohort target.
-- Automatically mark a school as ready when its verified count reaches its target.
-- Notify the relevant administrators and school contact when a cohort is ready to schedule.
-- Publish programme progress and reviewed impact evidence without exposing private student information.
-- Accept partner enquiries and donations through secure payment and enquiry workflows.
+## Confirmed product model
 
-## Initial programme
+- **Three user groups:** organisation administrators and staff, school users, and students each have role-appropriate accounts and dashboards.
+- **Multiple cohorts per school:** a school may run multiple active cohorts at the same time. Each cohort has its own trade, target, enrolments, readiness state, schedule, facilitator, attendance, and outcomes.
+- **Default target:** 15 verified student enrolments per cohort. Authorised organisation users may change the target for an individual cohort.
+- **Readiness:** only eligible, verified enrolments count. Readiness is calculated independently for each cohort.
+- **Student identity:** student profiles are separate from cohort enrolments, allowing a student to have a history of applications without mixing records between cohorts.
+- **Privacy:** student and guardian details remain private. Public pages show only approved school information and safe aggregate progress.
+- **Notifications:** email is the first external channel. WhatsApp and SMS are later integrations.
+- **Funding:** donations and partnership enquiries are separate workflows. Payment confirmation must be verified server-side.
 
-The initial trades are:
+## Initial trades
 
 - Refrigeration
 - Cold Room
-- Air Conditioning (AC) Installation and Servicing
+- Air Conditioning Installation and Servicing
 
-The default school cohort target is **15 verified students**. Administrators may adjust the target for an individual school.
+## Product areas
 
-## Core enrolment lifecycle
+### Public website
 
-1. A school submits an application and remains pending until reviewed.
-2. A student registers against a school and receives a `pending` status.
-3. An authorised administrator or teacher reviews the application and marks the student `verified` or rejects it.
-4. Only verified students count towards the school's cohort target.
-5. When the verified count reaches or exceeds the target, the school automatically moves to `READY`.
-6. The platform notifies the administrator and school contact: **“Your school is ready, let's schedule”.**
-7. After the training, attendance and reviewed evidence are recorded and the school can be marked trained.
+Home, Our Trades, Schools & Progress, Impact & Evidence, Partner With Us, Donate, Apply, About, Contact, and programme policies.
 
-Progress should be displayed as a clear count, for example **11 / 15 verified**.
+### Organisation portal
 
-## Public experience
+School applications, schools, cohorts, student enrolments, verification, training operations, facilitators, attendance, evidence review, donations, partnerships, reports, staff, roles, and settings.
 
-Planned public sections:
+### School portal
 
-- **Home:** programme overview, impact numbers, and schools approaching cohort readiness.
-- **Our Trades:** the vocational trades offered.
-- **Schools & Progress:** school directory and verified cohort progress.
-- **Impact & Evidence:** reviewed photos, reports, certificates, and past training outcomes.
-- **Partner With Us:** partnership information and enquiry form.
-- **Donate:** one-time donations and options to fund a school or a complete cohort.
-- **Apply:** separate school application and student registration journeys.
+School profile, cohort overview, enrolment progress, student applications within the school's scope, schedules, and announcements.
 
-Public pages must show only approved school information and safe aggregate progress. Student names, guardian contacts, application details, and other personal data must remain private.
+### Student portal
 
-## Administration
+Personal profile, cohort applications, application status, schedules, attendance and completion records, and certificates.
 
-The administration workspace is expected to support:
+## Technology direction
 
-- Reviewing, approving, or rejecting school applications.
-- Editing school cohort targets and contact details.
-- Reviewing, verifying, and filtering student applications.
-- Viewing verified cohort progress and readiness.
-- Scheduling training and marking it completed.
-- Recording facilitators, attendance, photos, and evidence.
-- Reviewing donation and partnership enquiries.
-- Uploading and managing public-facing content and reviewed evidence.
+- Next.js App Router and TypeScript
+- Tailwind CSS
+- Supabase PostgreSQL, Auth, and Storage
+- Server-side authorisation and PostgreSQL Row Level Security (RLS)
+- Paystack for donations after server-side verification
+- Email notifications initially; WhatsApp/SMS later
+- Vercel or another suitable Node hosting platform, subject to deployment review
 
-Administrative actions must be protected by authentication and role-based permissions.
+## Repository structure
 
-## Initial data model
+The application is being introduced under `src/app`. Domain modules, database migrations, tests, and operational documentation will be added incrementally as their boundaries are implemented.
 
-The first domain model is expected to include:
+## Local development
 
-- **Schools:** identity, name, location, school contact, phone, cohort target, and status.
-- **Students:** name, age/class, school, optional guardian phone, trade interest, and enrolment status.
-- **Trainings:** school, date, facilitator, attendance count, and evidence references.
-- **Donations and Partners:** contact details, enquiry type, amount where applicable, and message.
+Requirements: Node.js 20.9 or newer and npm.
 
-The implementation may introduce supporting tables for users, roles, audit history, payment records, consent, notifications, and media metadata as required for security and maintainability.
+```bash
+npm install
+cp .env.example .env.local
+npm run dev
+```
 
-## Technical direction
+The public application runs at `http://localhost:3000`.
 
-The proposed implementation direction is:
+Quality checks:
 
-- Next.js App Router with TypeScript.
-- Tailwind CSS with accessible, responsive UI components.
-- Supabase PostgreSQL, Authentication, and Storage.
-- Paystack for payment collection, with server-side payment verification.
-- Email notifications first; WhatsApp or SMS integration can follow.
-- Vercel for application hosting, subject to deployment requirements.
+```bash
+npm run lint
+npm run typecheck
+npm run build
+```
 
-These choices should be validated during implementation rather than treated as irreversible decisions.
+Supabase variables are documented in `.env.example`. Do not commit real credentials. The service-role key, payment secrets, and email provider keys must remain server-only.
 
 ## Security and safeguarding principles
 
-- Never expose privileged database or payment secrets in client-side code.
-- Enforce authorisation and row-level security at the data layer.
-- Keep student and guardian information private by default.
-- Collect only information needed to administer the programme.
-- Establish appropriate consent, access, and retention practices, particularly because applicants may be minors.
-- Verify payment callbacks and webhook signatures on the server.
-- Keep uploaded evidence private until an authorised reviewer approves publication.
-- Record sensitive administrative actions in an audit trail.
+- Enforce permissions on the server and at the database layer; hiding UI controls is not authorisation.
+- School users can only access their own school's records.
+- Students can only access their own personal records.
+- Students cannot verify themselves.
+- Public endpoints must not expose student names, contact details, guardian information, application records, or private evidence.
+- Collect only the information needed to operate the programme.
+- Define suitable consent, safeguarding, and retention practices before onboarding minors.
+- Keep uploaded evidence private until reviewed and approved for publication.
+- Record sensitive administrative changes in an audit trail.
+- Verify payment webhooks and transactions on the server; never trust a browser redirect as proof of payment.
 
-## Delivery approach
+## Project documentation
 
-1. Establish the application foundation and development conventions.
-2. Design the database schema, authentication, roles, and access policies.
-3. Build school applications and student registration.
-4. Build administrative review and verification workflows.
-5. Implement cohort progress, readiness automation, and notifications.
-6. Add donations, partnerships, training records, and evidence management.
-7. Complete accessibility, security, and end-to-end testing before deployment.
+- [Product plan](docs/PRODUCT-PLAN.md)
+- [Technical architecture](docs/ARCHITECTURE.md)
 
-## Project status
+## Current implementation status
 
-**Status:** Initial repository foundation.
-
-Detailed implementation decisions, environment setup, deployment instructions, and operational documentation will be added as the project develops.
+The repository contains the product and architecture plans, the Next.js public site, an initial Supabase migration with Row Level Security policies, cookie-aware Supabase clients, session-refresh middleware, an email/password sign-in flow, and protected entry points for the organisation, school, and student workspaces. The migration has not yet been applied to a live Supabase project or exercised with database-level policy tests. Account provisioning, self-service student registration, operational portal modules, and live application workflows remain in progress.
