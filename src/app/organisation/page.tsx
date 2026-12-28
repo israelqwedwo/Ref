@@ -1,7 +1,7 @@
 import { requirePortalRole } from "@/lib/auth/access";
 import { createClient } from "@/lib/supabase/server";
 import { PortalShell } from "@/components/portal-shell";
-import { createCohort, openCohortForApplications } from "./actions";
+import { createCohort, openCohortForApplications, reviewEnrolment } from "./actions";
 
 type SchoolRow = {
   id: string;
@@ -10,6 +10,10 @@ type SchoolRow = {
   district: string | null;
   application_status: string;
 };
+
+type PendingEnrolmentRow = { id: string; cohort_id: string; student_id: string; created_at: string };
+type StudentNameRow = { id: string; full_name: string };
+type CohortLabelRow = { id: string; title: string };
 
 type CohortRow = {
   id: string;
@@ -30,10 +34,10 @@ function label(value: string) {
   return value.replaceAll("_", " ");
 }
 
-type OrganisationPageProps = { searchParams: Promise<{ cohort?: string }> };
+type OrganisationPageProps = { searchParams: Promise<{ cohort?: string; review?: string }> };
 
 export default async function OrganisationPage({ searchParams }: OrganisationPageProps) {
-  const { cohort: cohortNotice } = await searchParams;
+  const { cohort: cohortNotice, review: reviewNotice } = await searchParams;
   const user = await requirePortalRole("organisation");
   const supabase = await createClient();
 
@@ -80,15 +84,45 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
   const canCreateCohorts = (memberships ?? []).some((membership) =>
     ["owner", "super_admin", "programme_admin"].includes(membership.role),
   );
+  const canReviewApplications = (memberships ?? []).some((membership) =>
+    ["owner", "super_admin", "programme_admin", "reviewer"].includes(membership.role),
+  );
+  const { data: pendingData, error: pendingError } = canReviewApplications
+    ? await supabase
+        .from("enrolments")
+        .select("id, cohort_id, student_id, created_at")
+        .eq("status", "pending_review")
+        .order("created_at", { ascending: true })
+    : { data: [], error: null };
+  const pendingApplications = (pendingData ?? []) as PendingEnrolmentRow[];
+  const pendingStudentIds = [...new Set(pendingApplications.map((item) => item.student_id))];
+  const pendingCohortIds = [...new Set(pendingApplications.map((item) => item.cohort_id))];
+  const [{ data: studentNames }, { data: cohortLabels }] = await Promise.all([
+    pendingStudentIds.length
+      ? supabase.from("student_profiles").select("id, full_name").in("id", pendingStudentIds)
+      : Promise.resolve({ data: [] }),
+    pendingCohortIds.length
+      ? supabase.from("cohorts").select("id, title").in("id", pendingCohortIds)
+      : Promise.resolve({ data: [] }),
+  ]);
+  const studentNameRows = (studentNames ?? []) as StudentNameRow[];
+  const cohortLabelRows = (cohortLabels ?? []) as CohortLabelRow[];
   const noticeMessages: Record<string, string> = {
     created: "Your cohort has been created as a draft.",
     opened: "Applications are now open for that cohort.",
     state: "Only draft cohorts can be opened for applications.",
+    opened: "Applications are now open for that cohort.",
     invalid: "Check the cohort name and target. The target must be between 1 and 500.",
     forbidden: "Your account does not have permission to create cohorts.",
     school: "Choose an approved school connected to your organisation.",
     trade: "Choose an active trade from the catalogue.",
     failed: "The cohort could not be created. Please try again or contact support.",
+  };
+  const reviewMessages: Record<string, string> = {
+    updated: "The application decision has been saved.",
+    invalid: "The application decision was not valid.",
+    forbidden: "Your account is not authorised to review student applications.",
+    stale: "That application has already been reviewed or is no longer available.",
   };
 
   return (
@@ -102,6 +136,11 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
       {cohortNotice && noticeMessages[cohortNotice] ? (
         <p role="status" className="mb-6 rounded-xl border border-ink/10 bg-white px-4 py-3 text-sm text-ink/70">
           {noticeMessages[cohortNotice]}
+        </p>
+      ) : null}
+      {reviewNotice && reviewMessages[reviewNotice] ? (
+        <p role="status" className="mb-6 rounded-xl border border-ink/10 bg-white px-4 py-3 text-sm text-ink/70">
+          {reviewMessages[reviewNotice]}
         </p>
       ) : null}
       {hasError ? (
@@ -183,6 +222,36 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
                 <p className="mt-5 rounded-xl bg-paper p-4 text-sm text-ink/55">
                   An approved school and an active trade are required before you can create a cohort.
                 </p>
+              )}
+            </section>
+          ) : null}
+          {canReviewApplications ? (
+            <section className="mt-10 rounded-2xl border border-ink/10 bg-white p-5 shadow-soft sm:p-7">
+              <p className="eyebrow">Student applications</p>
+              <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
+                <h2 className="text-xl font-semibold">Pending review</h2>
+                <span className="text-xs text-ink/50">{pendingApplications.length} awaiting a decision</span>
+              </div>
+              {pendingError ? (
+                <p role="alert" className="mt-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Pending applications could not be loaded. Check your access or contact the platform administrator.</p>
+              ) : pendingApplications.length ? (
+                <div className="mt-4 divide-y divide-ink/10">
+                  {pendingApplications.map((application) => (
+                    <article key={application.id} className="flex flex-wrap items-center justify-between gap-4 py-5 first:pt-2">
+                      <div>
+                        <h3 className="font-semibold">{studentNameRows.find((student) => student.id === application.student_id)?.full_name ?? "Student record"}</h3>
+                        <p className="mt-1 text-xs text-ink/50">{cohortLabelRows.find((cohort) => cohort.id === application.cohort_id)?.title ?? "Training cohort"} · Applied {new Date(application.created_at).toLocaleDateString("en-GH", { dateStyle: "medium" })}</p>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <form action={reviewEnrolment}><input type="hidden" name="enrolment_id" value={application.id} /><button name="decision" value="verified" type="submit" className="rounded-full bg-forest px-4 py-2 text-xs font-semibold text-white hover:bg-[#104b3c]">Verify</button></form>
+                        <form action={reviewEnrolment}><input type="hidden" name="enrolment_id" value={application.id} /><button name="decision" value="waitlisted" type="submit" className="rounded-full border border-ink/15 px-4 py-2 text-xs font-semibold hover:border-forest">Waitlist</button></form>
+                        <form action={reviewEnrolment}><input type="hidden" name="enrolment_id" value={application.id} /><button name="decision" value="rejected" type="submit" className="rounded-full border border-red-200 px-4 py-2 text-xs font-semibold text-red-700 hover:bg-red-50">Reject</button></form>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-4 rounded-xl border border-dashed border-ink/15 p-6 text-sm text-ink/55">There are no applications waiting for review.</p>
               )}
             </section>
           ) : null}
