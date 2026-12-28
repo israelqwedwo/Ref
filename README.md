@@ -95,4 +95,4 @@ Supabase variables are documented in `.env.example`. Do not commit real credenti
 
 ## Current implementation status
 
-The repository contains the product and architecture plans and the first Next.js public-site foundation. Authentication, database schema, RLS policies, operational portals, and live application workflows are not yet implemented.
+The repository contains the product and architecture plans, the first Next.js public-site foundation, and an initial Supabase migration for the core programme data model with Row Level Security policies. The migration has been committed but has not yet been applied to a live Supabase project or exercised with database-level policy tests. Authentication UI/session handling, trusted account provisioning, operational portals, and live application workflows remain in progress.
