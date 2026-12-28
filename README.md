@@ -95,4 +95,4 @@ Supabase variables are documented in `.env.example`. Do not commit real credenti
 
 ## Current implementation status
 
-The repository contains the product and architecture plans, the first Next.js public-site foundation, and an initial Supabase migration for the core programme data model with Row Level Security policies. The migration has been committed but has not yet been applied to a live Supabase project or exercised with database-level policy tests. Authentication UI/session handling, trusted account provisioning, operational portals, and live application workflows remain in progress.
+The repository contains the product and architecture plans, the Next.js public site, an initial Supabase migration with Row Level Security policies, cookie-aware Supabase clients, session-refresh middleware, an email/password sign-in flow, and protected entry points for the organisation, school, and student workspaces. The migration has not yet been applied to a live Supabase project or exercised with database-level policy tests. Account provisioning, self-service student registration, operational portal modules, and live application workflows remain in progress.
