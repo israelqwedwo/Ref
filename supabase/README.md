@@ -14,7 +14,7 @@ Do not paste database passwords, service-role keys, or access tokens into chat o
 
 ## Initial core schema
 
-The ordered migrations establish organisations, profiles, organisation and school memberships, schools, trades, cohorts, student profiles, and cohort enrolments. Follow-up migrations narrow school-level student PII access to `school_admin`, permit students with provisioned profiles to browse enrolling cohorts, and add transactional readiness recalculation plus aggregate readiness events. Row Level Security is enabled on every table.
+The ordered migrations establish organisations, profiles, organisation and school memberships, schools, trades, cohorts, student profiles, and cohort enrolments. Follow-up migrations narrow school-level student PII access to `school_admin`, permit students with provisioned profiles to browse enrolling cohorts, add transactional readiness recalculation and aggregate readiness events, and enforce cohort lifecycle and enrolment review transitions in PostgreSQL. Cohort application opening and scheduling use role-checked database functions; direct authenticated cohort updates are revoked. Application decisions are limited to pending-review records and must record the authenticated reviewer. Row Level Security is enabled on every table.
 
 The migration intentionally does not provide client-side writes for organisation or membership provisioning. Those operations must be performed by trusted server-side administration after the organisation confirms its onboarding and role-granting process.
 
