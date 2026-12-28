@@ -36,3 +36,16 @@ $$;
 
 comment on function public.can_access_student(uuid) is
   'Allows students to access their own records, school_admin members to access their school records, and authorised organisation programme roles to access records in their organisation. School_staff do not receive student PII access.';
+
+-- Signed-in students with a provisioned student profile may browse only cohorts
+-- that are currently accepting applications. This reveals no applicant records.
+create policy "students can view cohorts accepting applications"
+  on public.cohorts for select to authenticated
+  using (
+    status = 'enrolling'
+    and exists (
+      select 1
+      from public.student_profiles sp
+      where sp.user_id = (select auth.uid())
+    )
+  );
