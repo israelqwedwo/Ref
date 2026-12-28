@@ -20,23 +20,29 @@ const coreTables = [
 ];
 
 for (const table of coreTables) {
-  assert.match(
-    sql,
-    new RegExp(`alter table public\\.${table} enable row level security;`),
+  assert.ok(
+    sql.includes(`alter table public.${table} enable row level security;`),
     `RLS must be enabled on ${table}`,
   );
 }
 
-const dollarQuoteCount = (sql.match(/\\$\\$/g) ?? []).length;
+const dollarQuoteCount = sql.split("$$").length - 1;
 assert.equal(dollarQuoteCount % 2, 0, "SQL dollar-quoted function bodies must be balanced");
-assert.doesNotMatch(sql, /^as \\$$|^\\$;$/m, "Malformed SQL dollar-quote delimiters found");
+assert.ok(!sql.includes("as $\n"), "Malformed SQL function opening delimiter found");
+assert.ok(!sql.includes("\n$;"), "Malformed SQL function closing delimiter found");
 
-assert.match(sql, /target_size integer not null default 15/);
-assert.match(sql, /guardian_phone text check \\(guardian_phone is null/);
-assert.match(sql, /public\\.is_org_programme_member\\(s\\.organisation_id\\)/);
-assert.match(sql, /using \\(public\\.can_access_student\\(student_id\\)\\)/);
-assert.match(sql, /status = 'pending_review'/);
-assert.match(sql, /grant insert on public\\.enrolments to authenticated/);
-assert.match(sql, /from anon, authenticated;/);
+const requiredInvariants = [
+  "target_size integer not null default 15",
+  "guardian_phone text check (guardian_phone is null",
+  "public.is_org_programme_member(s.organisation_id)",
+  "using (public.can_access_student(student_id))",
+  "status = 'pending_review'",
+  "grant insert on public.enrolments to authenticated",
+  "from anon, authenticated;",
+];
+
+for (const invariant of requiredInvariants) {
+  assert.ok(sql.includes(invariant), `Missing database invariant: ${invariant}`);
+}
 
 console.log(`Database migration checks passed (${coreTables.length} RLS-protected core tables).`);
