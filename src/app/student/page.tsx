@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { PortalShell } from "@/components/portal-shell";
 
 type StudentProfile = { full_name: string; date_of_birth: string | null };
+type TradeRelation = { name: string } | { name: string }[] | null;
 type Enrolment = {
   id: string;
   status: string;
@@ -10,7 +11,7 @@ type Enrolment = {
   cohorts: { title: string; status: string; starts_at: string | null; trades: { name: string } | { name: string }[] | null } | null;
 };
 
-function tradeName(value: Enrolment["cohorts"] extends infer C ? C extends { trades: infer T } ? T : never : never) {
+function tradeName(value: TradeRelation) {
   if (Array.isArray(value)) return value[0]?.name ?? "Trade";
   return value?.name ?? "Trade";
 }
