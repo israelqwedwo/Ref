@@ -36,6 +36,11 @@ const enrolmentInsertPath = new URL(
   import.meta.url,
 );
 const enrolmentInsertSql = readFileSync(enrolmentInsertPath, "utf8");
+const studentProfileInsertPath = new URL(
+  "../supabase/migrations/20270104000000_student_profile_insert_guards.sql",
+  import.meta.url,
+);
+const studentProfileInsertSql = readFileSync(studentProfileInsertPath, "utf8");
 
 const coreTables = [
   "organisations",
@@ -218,6 +223,15 @@ assert.ok(
 assert.ok(
   enrolmentInsertSql.includes("grant insert (cohort_id, student_id, application_note)"),
   "Student applications may only set their cohort, own student profile, and application note",
+);
+
+assert.ok(
+  studentProfileInsertSql.includes("revoke insert on public.student_profiles from authenticated;"),
+  "Student profiles must not retain table-wide insert privileges",
+);
+assert.ok(
+  studentProfileInsertSql.includes("grant insert (\n  user_id,\n  full_name,"),
+  "Student profile inserts must be limited to approved profile fields",
 );
 
 console.log(`Database migration checks passed (${coreTables.length} RLS-protected core tables, privacy boundaries, readiness automation, guarded transitions, and review audit).`);
