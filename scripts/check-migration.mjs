@@ -152,7 +152,6 @@ assert.ok(
   lifecycleSql.includes("and status = 'draft'"),
   "Cohort creation must always start in draft status",
 );
-);
 assert.ok(
   lifecycleSql.includes("open_cohort_for_applications"),
   "Opening applications must use a guarded database function",
