@@ -9,6 +9,7 @@ type CohortRecord = {
   status: string;
   target_size: number;
   starts_at: string | null;
+  shortfall_flag: boolean;
   trades: { name: string } | { name: string }[] | null;
 };
 
@@ -26,7 +27,7 @@ export default async function SchoolPage() {
 
   const schoolIds = (memberships ?? []).map((membership) => membership.school_id);
   const { data: cohortData, error: cohortError } = schoolIds.length
-    ? await supabase.from("cohorts").select("id, title, status, target_size, starts_at, school_id, trades(name)").in("school_id", schoolIds).order("created_at", { ascending: false })
+    ? await supabase.from("cohorts").select("id, title, status, target_size, starts_at, shortfall_flag, school_id, trades(name)").in("school_id", schoolIds).order("created_at", { ascending: false })
     : { data: [], error: null };
 
   const cohorts = (cohortData ?? []) as (CohortRecord & { school_id: string })[];
@@ -50,6 +51,7 @@ export default async function SchoolPage() {
               {cohorts.map((cohort) => <article key={cohort.id} className="rounded-2xl border border-ink/10 bg-white p-5 shadow-soft">
                 <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold text-forest">{tradeName(cohort.trades)}</p><h3 className="mt-2 font-semibold">{cohort.title}</h3></div><span className="rounded-full bg-paper px-3 py-1 text-[10px] font-bold capitalize">{cohort.status.replaceAll("_", " ")}</span></div>
                 <div className="mt-6 grid grid-cols-2 gap-3 border-t border-ink/10 pt-4"><div><p className="text-[10px] uppercase tracking-wider text-ink/45">Cohort target</p><p className="mt-1 text-lg font-semibold">{cohort.target_size}</p></div><div><p className="text-[10px] uppercase tracking-wider text-ink/45">Start date</p><p className="mt-1 text-sm font-semibold">{cohort.starts_at ? new Date(cohort.starts_at).toLocaleDateString("en-GH", { dateStyle: "medium" }) : "Not scheduled"}</p></div></div>
+                {cohort.shortfall_flag ? <p className="mt-4 rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">Enrolment is below the verified target. Please contact your programme administrator.</p> : null}
               </article>)}
             </div> : <EmptyState title="No cohorts linked yet" text="When your programme administrator creates cohorts for your school, they will appear here." />}
           </section>
