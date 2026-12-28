@@ -110,15 +110,11 @@ export async function openCohortForApplications(formData: FormData) {
 
   if (schoolError || !school) redirect("/organisation?cohort=school");
 
-  const { data: updated, error: updateError } = await supabase
-    .from("cohorts")
-    .update({ status: "enrolling" })
-    .eq("id", cohort.id)
-    .eq("status", "draft")
-    .select("id")
-    .maybeSingle();
+  const { error: updateError } = await supabase.rpc("open_cohort_for_applications", {
+    p_cohort_id: cohort.id,
+  });
 
-  if (updateError || !updated) redirect("/organisation?cohort=failed");
+  if (updateError) redirect("/organisation?cohort=failed");
 
   revalidatePath("/organisation");
   revalidatePath("/school");
@@ -214,19 +210,13 @@ export async function scheduleCohort(formData: FormData) {
 
   if (schoolError || !school) redirect("/organisation?cohort=school");
 
-  const { data: updated, error: updateError } = await supabase
-    .from("cohorts")
-    .update({
-      status: "scheduled",
-      starts_at: startsAt.toISOString(),
-      ends_at: endsAt.toISOString(),
-    })
-    .eq("id", cohort.id)
-    .eq("status", "ready")
-    .select("id")
-    .maybeSingle();
+  const { error: updateError } = await supabase.rpc("schedule_cohort", {
+    p_cohort_id: cohort.id,
+    p_starts_at: startsAt.toISOString(),
+    p_ends_at: endsAt.toISOString(),
+  });
 
-  if (updateError || !updated) redirect("/organisation?cohort=failed");
+  if (updateError) redirect("/organisation?cohort=failed");
 
   revalidatePath("/organisation");
   revalidatePath("/school");
