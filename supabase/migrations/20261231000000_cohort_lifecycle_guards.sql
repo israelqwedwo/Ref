@@ -112,3 +112,36 @@ comment on function public.open_cohort_for_applications(uuid) is
   'Opens a draft cohort only for an approved school and an authorised organisation manager.';
 comment on function public.schedule_cohort(uuid, timestamptz, timestamptz) is
   'Schedules a ready cohort only for an approved school and an authorised organisation manager.';
+
+-- Database-side insert guard: only an organisation manager may create a cohort
+-- for an approved school, using an active catalogue trade, attributed to self.
+drop policy if exists "organisation members can manage cohorts" on public.cohorts;
+
+create policy "organisation members can manage cohorts"
+  on public.cohorts for all to authenticated
+  using (
+    exists (
+      select 1
+      from public.schools s
+      join public.organisation_memberships m on m.organisation_id = s.organisation_id
+      where s.id = school_id
+        and m.user_id = (select auth.uid())
+        and m.role in ('owner', 'super_admin', 'programme_admin')
+    )
+  )
+  with check (
+    created_by = (select auth.uid())
+    and exists (
+      select 1
+      from public.schools s
+      join public.organisation_memberships m on m.organisation_id = s.organisation_id
+      where s.id = school_id
+        and s.application_status = 'approved'
+        and m.user_id = (select auth.uid())
+        and m.role in ('owner', 'super_admin', 'programme_admin')
+    )
+    and exists (
+      select 1 from public.trades t
+      where t.id = trade_id and t.is_active
+    )
+  );
