@@ -166,3 +166,70 @@ export async function reviewEnrolment(formData: FormData) {
   revalidatePath("/school");
   redirect("/organisation?review=updated");
 }
+
+
+export async function scheduleCohort(formData: FormData) {
+  const user = await requirePortalRole("organisation");
+  const cohortId = String(formData.get("cohort_id") ?? "").trim();
+  const startsAtInput = String(formData.get("starts_at") ?? "").trim();
+  const endsAtInput = String(formData.get("ends_at") ?? "").trim();
+  const startsAt = new Date(startsAtInput);
+  const endsAt = new Date(endsAtInput);
+
+  if (!cohortId || !startsAtInput || !endsAtInput ||
+      Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime()) ||
+      endsAt <= startsAt || startsAt <= new Date()) {
+    redirect("/organisation?cohort=schedule-invalid");
+  }
+
+  const supabase = await createClient();
+  const { data: memberships, error: membershipError } = await supabase
+    .from("organisation_memberships")
+    .select("organisation_id")
+    .eq("user_id", user.id)
+    .in("role", COHORT_MANAGER_ROLES);
+
+  if (membershipError || !memberships?.length) {
+    redirect("/organisation?cohort=forbidden");
+  }
+
+  const { data: cohort, error: cohortError } = await supabase
+    .from("cohorts")
+    .select("id, school_id, status")
+    .eq("id", cohortId)
+    .maybeSingle();
+
+  if (cohortError || !cohort || cohort.status !== "ready") {
+    redirect("/organisation?cohort=not-ready");
+  }
+
+  const organisationIds = memberships.map((membership) => membership.organisation_id);
+  const { data: school, error: schoolError } = await supabase
+    .from("schools")
+    .select("id")
+    .eq("id", cohort.school_id)
+    .in("organisation_id", organisationIds)
+    .eq("application_status", "approved")
+    .maybeSingle();
+
+  if (schoolError || !school) redirect("/organisation?cohort=school");
+
+  const { data: updated, error: updateError } = await supabase
+    .from("cohorts")
+    .update({
+      status: "scheduled",
+      starts_at: startsAt.toISOString(),
+      ends_at: endsAt.toISOString(),
+    })
+    .eq("id", cohort.id)
+    .eq("status", "ready")
+    .select("id")
+    .maybeSingle();
+
+  if (updateError || !updated) redirect("/organisation?cohort=failed");
+
+  revalidatePath("/organisation");
+  revalidatePath("/school");
+  revalidatePath("/student");
+  redirect("/organisation?cohort=scheduled");
+}
