@@ -71,3 +71,57 @@ export async function createCohort(formData: FormData) {
   revalidatePath("/school");
   redirect("/organisation?cohort=created");
 }
+
+
+export async function openCohortForApplications(formData: FormData) {
+  const user = await requirePortalRole("organisation");
+  const cohortId = String(formData.get("cohort_id") ?? "").trim();
+  if (!cohortId) redirect("/organisation?cohort=invalid");
+
+  const supabase = await createClient();
+  const { data: memberships, error: membershipError } = await supabase
+    .from("organisation_memberships")
+    .select("organisation_id, role")
+    .eq("user_id", user.id)
+    .in("role", COHORT_MANAGER_ROLES);
+
+  if (membershipError || !memberships?.length) {
+    redirect("/organisation?cohort=forbidden");
+  }
+
+  const { data: cohort, error: cohortError } = await supabase
+    .from("cohorts")
+    .select("id, school_id, status")
+    .eq("id", cohortId)
+    .maybeSingle();
+
+  if (cohortError || !cohort || cohort.status !== "draft") {
+    redirect("/organisation?cohort=state");
+  }
+
+  const organisationIds = memberships.map((membership) => membership.organisation_id);
+  const { data: school, error: schoolError } = await supabase
+    .from("schools")
+    .select("id")
+    .eq("id", cohort.school_id)
+    .in("organisation_id", organisationIds)
+    .eq("application_status", "approved")
+    .maybeSingle();
+
+  if (schoolError || !school) redirect("/organisation?cohort=school");
+
+  const { data: updated, error: updateError } = await supabase
+    .from("cohorts")
+    .update({ status: "enrolling" })
+    .eq("id", cohort.id)
+    .eq("status", "draft")
+    .select("id")
+    .maybeSingle();
+
+  if (updateError || !updated) redirect("/organisation?cohort=failed");
+
+  revalidatePath("/organisation");
+  revalidatePath("/school");
+  revalidatePath("/student");
+  redirect("/organisation?cohort=opened");
+}
