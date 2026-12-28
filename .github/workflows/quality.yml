@@ -25,6 +25,9 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
+      - name: Check database migration invariants
+        run: npm run check:migration
+
       - name: Lint
         run: npm run lint
 
