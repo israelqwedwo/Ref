@@ -59,7 +59,6 @@ export async function createCohort(formData: FormData) {
     trade_id: trade.id,
     title,
     target_size: targetSize,
-    status: "draft",
     created_by: user.id,
   });
 
