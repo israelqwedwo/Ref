@@ -16,6 +16,11 @@ const readinessMigrationPath = new URL(
   import.meta.url,
 );
 const readinessSql = readFileSync(readinessMigrationPath, "utf8");
+const lifecycleMigrationPath = new URL(
+  "../supabase/migrations/20261231000000_cohort_lifecycle_guards.sql",
+  import.meta.url,
+);
+const lifecycleSql = readFileSync(lifecycleMigrationPath, "utf8");
 
 const coreTables = [
   "organisations",
@@ -115,4 +120,25 @@ assert.ok(
   "Readiness event records must be protected by RLS",
 );
 
-console.log(`Database migration checks passed (${coreTables.length} RLS-protected core tables, school PII boundary, and readiness automation).`);
+assert.ok(
+  lifecycleSql.includes("revoke update, delete on public.cohorts from authenticated;"),
+  "Authenticated tenants must not directly mutate or delete cohort lifecycle records",
+);
+assert.ok(
+  lifecycleSql.includes("open_cohort_for_applications"),
+  "Opening applications must use a guarded database function",
+);
+assert.ok(
+  lifecycleSql.includes("schedule_cohort"),
+  "Scheduling must use a guarded database function",
+);
+assert.ok(
+  lifecycleSql.includes("m.role in ('owner', 'super_admin', 'programme_admin')"),
+  "Cohort lifecycle functions must validate manager roles in the database",
+);
+assert.ok(
+  lifecycleSql.includes("v_status <> 'ready'"),
+  "Only ready cohorts may be scheduled",
+);
+
+console.log(`Database migration checks passed (${coreTables.length} RLS-protected core tables, privacy boundaries, readiness automation, and guarded cohort lifecycle).`);
