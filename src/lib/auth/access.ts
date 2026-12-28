@@ -12,9 +12,21 @@ export async function getUserDestination() {
   if (!user) return "/login";
 
   const [organisationResult, schoolResult, studentResult] = await Promise.all([
-    supabase.from("organisation_memberships").select("role").limit(1),
-    supabase.from("school_memberships").select("id").limit(1),
-    supabase.from("student_profiles").select("id").eq("user_id", user.id).maybeSingle(),
+    supabase
+      .from("organisation_memberships")
+      .select("role")
+      .eq("user_id", user.id)
+      .limit(1),
+    supabase
+      .from("school_memberships")
+      .select("id")
+      .eq("user_id", user.id)
+      .limit(1),
+    supabase
+      .from("student_profiles")
+      .select("id")
+      .eq("user_id", user.id)
+      .maybeSingle(),
   ]);
 
   if (organisationResult.error || schoolResult.error || studentResult.error) {
@@ -41,12 +53,14 @@ export async function requirePortalRole(role: PortalRole) {
     const { data, error } = await supabase
       .from("organisation_memberships")
       .select("id")
+      .eq("user_id", user.id)
       .limit(1);
     allowed = !error && Boolean(data?.length);
   } else if (role === "school") {
     const { data, error } = await supabase
       .from("school_memberships")
       .select("id")
+      .eq("user_id", user.id)
       .limit(1);
     allowed = !error && Boolean(data?.length);
   } else {
