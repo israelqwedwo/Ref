@@ -1,6 +1,7 @@
 import { requirePortalRole } from "@/lib/auth/access";
 import { createClient } from "@/lib/supabase/server";
 import { PortalShell } from "@/components/portal-shell";
+import { createCohort } from "./actions";
 
 type SchoolRow = {
   id: string;
@@ -29,7 +30,10 @@ function label(value: string) {
   return value.replaceAll("_", " ");
 }
 
-export default async function OrganisationPage() {
+type OrganisationPageProps = { searchParams: Promise<{ cohort?: string }> };
+
+export default async function OrganisationPage({ searchParams }: OrganisationPageProps) {
+  const { cohort: cohortNotice } = await searchParams;
   const user = await requirePortalRole("organisation");
   const supabase = await createClient();
 
@@ -48,6 +52,12 @@ export default async function OrganisationPage() {
     : { data: [], error: null };
 
   const schools = (schoolData ?? []) as SchoolRow[];
+  const { data: tradeData } = await supabase
+    .from("trades")
+    .select("id, name")
+    .eq("is_active", true)
+    .order("name");
+  const trades = tradeData ?? [];
   const schoolIds = schools.map((school) => school.id);
   const { data: cohortData, error: cohortError } = schoolIds.length
     ? await supabase
@@ -67,6 +77,17 @@ export default async function OrganisationPage() {
     : { data: null };
   const hasError = Boolean(membershipError || schoolError || cohortError);
   const organisationName = organisation?.name ?? "Programme overview";
+  const canCreateCohorts = (memberships ?? []).some((membership) =>
+    ["owner", "super_admin", "programme_admin"].includes(membership.role),
+  );
+  const noticeMessages: Record<string, string> = {
+    created: "Your cohort has been created as a draft.",
+    invalid: "Check the cohort name and target. The target must be between 1 and 500.",
+    forbidden: "Your account does not have permission to create cohorts.",
+    school: "Choose an approved school connected to your organisation.",
+    trade: "Choose an active trade from the catalogue.",
+    failed: "The cohort could not be created. Please try again or contact support.",
+  };
 
   return (
     <PortalShell
@@ -76,6 +97,11 @@ export default async function OrganisationPage() {
       title={organisationName || "Your programme, in one place."}
       description="A live overview of the schools and training cohorts connected to your organisation. Student identities and guardian details are not displayed in this overview."
     >
+      {cohortNotice && noticeMessages[cohortNotice] ? (
+        <p role="status" className="mb-6 rounded-xl border border-ink/10 bg-white px-4 py-3 text-sm text-ink/70">
+          {noticeMessages[cohortNotice]}
+        </p>
+      ) : null}
       {hasError ? (
         <div role="alert" className="rounded-2xl border border-amber-300 bg-amber-50 p-5 text-sm text-amber-900">
           Some workspace information could not be loaded. Refresh the page or contact your platform administrator if the issue continues.
@@ -112,6 +138,52 @@ export default async function OrganisationPage() {
               </div>
             ) : <EmptyState title="No schools have been added yet" text="Approved school records will appear here when they are provisioned for your organisation." />}
           </section>
+          {canCreateCohorts ? (
+            <section className="mt-10 rounded-2xl border border-ink/10 bg-white p-5 shadow-soft sm:p-7">
+              <p className="eyebrow">Programme setup</p>
+              <h2 className="mt-2 text-xl font-semibold">Create a training cohort</h2>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-ink/55">
+                Create a draft cohort for an approved school. It will not accept applications until its status is deliberately changed to enrolling.
+              </p>
+              {schools.some((school) => school.application_status === "approved") && trades.length ? (
+                <form action={createCohort} className="mt-6 grid gap-4 md:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-semibold text-ink/65">Approved school</span>
+                    <select required name="school_id" className="mt-2 w-full rounded-xl border border-ink/15 bg-white px-3 py-3 text-sm">
+                      <option value="">Select a school</option>
+                      {schools.filter((school) => school.application_status === "approved").map((school) => (
+                        <option key={school.id} value={school.id}>{school.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-semibold text-ink/65">Trade</span>
+                    <select required name="trade_id" className="mt-2 w-full rounded-xl border border-ink/15 bg-white px-3 py-3 text-sm">
+                      <option value="">Select a trade</option>
+                      {trades.map((trade) => <option key={trade.id} value={trade.id}>{trade.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-semibold text-ink/65">Cohort name</span>
+                    <input required minLength={2} maxLength={160} name="title" placeholder="e.g. Refrigeration Cohort 1" className="mt-2 w-full rounded-xl border border-ink/15 bg-white px-3 py-3 text-sm" />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-semibold text-ink/65">Verified student target</span>
+                    <input required type="number" name="target_size" min={1} max={500} defaultValue={15} className="mt-2 w-full rounded-xl border border-ink/15 bg-white px-3 py-3 text-sm" />
+                  </label>
+                  <div className="md:col-span-2">
+                    <button type="submit" className="rounded-full bg-forest px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#104b3c]">
+                      Create draft cohort
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <p className="mt-5 rounded-xl bg-paper p-4 text-sm text-ink/55">
+                  An approved school and an active trade are required before you can create a cohort.
+                </p>
+              )}
+            </section>
+          ) : null}
           <section className="mt-10">
             <p className="eyebrow">Training delivery</p><h2 className="mt-2 text-xl font-semibold">Cohort overview</h2>
             {cohorts.length ? (
