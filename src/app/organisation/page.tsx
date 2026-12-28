@@ -1,7 +1,7 @@
 import { requirePortalRole } from "@/lib/auth/access";
 import { createClient } from "@/lib/supabase/server";
 import { PortalShell } from "@/components/portal-shell";
-import { createCohort } from "./actions";
+import { createCohort, openCohortForApplications } from "./actions";
 
 type SchoolRow = {
   id: string;
@@ -82,6 +82,8 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
   );
   const noticeMessages: Record<string, string> = {
     created: "Your cohort has been created as a draft.",
+    opened: "Applications are now open for that cohort.",
+    state: "Only draft cohorts can be opened for applications.",
     invalid: "Check the cohort name and target. The target must be between 1 and 500.",
     forbidden: "Your account does not have permission to create cohorts.",
     school: "Choose an approved school connected to your organisation.",
@@ -191,7 +193,14 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
                 {cohorts.map((cohort, index) => (
                   <div key={cohort.id} className={`flex flex-wrap items-center justify-between gap-3 p-5 ${index ? "border-t border-ink/10" : ""}`}>
                     <div><p className="font-semibold">{cohort.title}</p><p className="mt-1 text-xs text-ink/50">{relationName(cohort.trades)} · {schools.find((school) => school.id === cohort.school_id)?.name ?? "School"}</p></div>
-                    <div className="text-right"><span className="rounded-full bg-paper px-3 py-1 text-[10px] font-bold capitalize">{label(cohort.status)}</span><p className="mt-2 text-xs text-ink/50">Target: {cohort.target_size}</p></div>
+                    <div className="text-right"><span className="rounded-full bg-paper px-3 py-1 text-[10px] font-bold capitalize">{label(cohort.status)}</span><p className="mt-2 text-xs text-ink/50">Target: {cohort.target_size}</p>
+                      {canCreateCohorts && cohort.status === "draft" ? (
+                        <form action={openCohortForApplications} className="mt-3">
+                          <input type="hidden" name="cohort_id" value={cohort.id} />
+                          <button type="submit" className="rounded-full border border-forest/25 px-3 py-2 text-[10px] font-semibold text-forest hover:bg-mint">Open applications</button>
+                        </form>
+                      ) : null}
+                    </div>
                   </div>
                 ))}
               </div>
