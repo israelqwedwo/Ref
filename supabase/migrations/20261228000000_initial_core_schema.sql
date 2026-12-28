@@ -187,13 +187,29 @@ language sql
 stable
 security definer
 set search_path = ''
-as $$
+as $
   select exists (
     select 1 from public.school_memberships m
     where m.school_id = target_school_id
       and m.user_id = (select auth.uid())
   );
-$$;
+$;
+
+-- Finance-only and other non-programme roles must not gain access to student PII.
+create or replace function public.is_org_programme_member(target_organisation_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $
+  select exists (
+    select 1 from public.organisation_memberships m
+    where m.organisation_id = target_organisation_id
+      and m.user_id = (select auth.uid())
+      and m.role in ('owner', 'super_admin', 'programme_admin', 'reviewer')
+  );
+$;
 
 create or replace function public.can_access_student(target_student_id uuid)
 returns boolean
@@ -216,16 +232,18 @@ as $$
     where e.student_id = target_student_id
       and (
         public.is_school_member(s.id)
-        or public.is_org_member(s.organisation_id)
+        or public.is_org_programme_member(s.organisation_id)
       )
   );
-$$;
+$;
 
 revoke all on function public.is_org_member(uuid) from public;
 revoke all on function public.is_school_member(uuid) from public;
+revoke all on function public.is_org_programme_member(uuid) from public;
 revoke all on function public.can_access_student(uuid) from public;
 grant execute on function public.is_org_member(uuid) to authenticated;
 grant execute on function public.is_school_member(uuid) to authenticated;
+grant execute on function public.is_org_programme_member(uuid) to authenticated;
 grant execute on function public.can_access_student(uuid) to authenticated;
 
 -- Create a minimal profile for every authenticated account.
@@ -364,24 +382,9 @@ create policy "students can update their own student profile"
   using (user_id = (select auth.uid()))
   with check (user_id = (select auth.uid()));
 
-create policy "students and cohort staff can view enrolments"
+create policy "students and authorised programme staff can view enrolments"
   on public.enrolments for select to authenticated
-  using (
-    exists (
-      select 1 from public.student_profiles sp
-      where sp.id = student_id and sp.user_id = (select auth.uid())
-    )
-    or exists (
-      select 1
-      from public.cohorts c
-      join public.schools s on s.id = c.school_id
-      where c.id = cohort_id
-        and (
-          public.is_school_member(s.id)
-          or public.is_org_member(s.organisation_id)
-        )
-    )
-  );
+  using (public.can_access_student(student_id));
 
 create policy "students can apply to an open cohort"
   on public.enrolments for insert to authenticated
@@ -421,6 +424,22 @@ create policy "authorised organisation reviewers can update enrolments"
         and m.role in ('owner', 'super_admin', 'programme_admin', 'reviewer')
     )
   );
+
+-- Explicit table/column grants complement RLS. No anonymous access and no
+-- client-side provisioning of organisations or membership records.
+revoke all on public.organisations, public.profiles, public.organisation_memberships,
+  public.schools, public.school_memberships, public.trades, public.cohorts,
+  public.student_profiles, public.enrolments from anon, authenticated;
+
+grant select on public.organisations, public.organisation_memberships,
+  public.schools, public.school_memberships, public.trades, public.cohorts,
+  public.student_profiles, public.enrolments to authenticated;
+grant select, update (full_name, phone) on public.profiles to authenticated;
+grant insert, update (full_name, date_of_birth, guardian_name, guardian_phone,
+  guardian_contact_purpose) on public.student_profiles to authenticated;
+grant insert on public.enrolments to authenticated;
+grant update (status, review_note, reviewed_by, reviewed_at) on public.enrolments to authenticated;
+grant insert, update, delete on public.trades, public.cohorts to authenticated;
 
 -- No client-side writes to organisations or membership tables. Provisioning
 -- and role grants must be performed by trusted server-side administration.
