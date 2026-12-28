@@ -321,22 +321,8 @@ create policy "authenticated users can view active trades"
   on public.trades for select to authenticated
   using (is_active);
 
-create policy "organisation members can manage trades"
-  on public.trades for all to authenticated
-  using (
-    exists (
-      select 1 from public.organisation_memberships m
-      where m.user_id = (select auth.uid())
-        and m.role in ('owner', 'super_admin', 'programme_admin')
-    )
-  )
-  with check (
-    exists (
-      select 1 from public.organisation_memberships m
-      where m.user_id = (select auth.uid())
-        and m.role in ('owner', 'super_admin', 'programme_admin')
-    )
-  );
+-- Trades are a shared catalogue. Authenticated users may read active entries;
+-- catalogue changes are migration/trusted-operations work, not tenant writes.
 
 create policy "school and organisation members can view cohorts"
   on public.cohorts for select to authenticated
@@ -440,7 +426,7 @@ grant insert, update (full_name, date_of_birth, guardian_name, guardian_phone,
   guardian_contact_purpose) on public.student_profiles to authenticated;
 grant insert on public.enrolments to authenticated;
 grant update (status, review_note, reviewed_by, reviewed_at) on public.enrolments to authenticated;
-grant insert, update, delete on public.trades, public.cohorts to authenticated;
+grant insert, update, delete on public.cohorts to authenticated;
 
 -- No client-side writes to organisations or membership tables. Provisioning
 -- and role grants must be performed by trusted server-side administration.
