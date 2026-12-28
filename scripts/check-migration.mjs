@@ -21,6 +21,11 @@ const lifecycleMigrationPath = new URL(
   import.meta.url,
 );
 const lifecycleSql = readFileSync(lifecycleMigrationPath, "utf8");
+const reviewGuardPath = new URL(
+  "../supabase/migrations/20270101000000_enrolment_review_guards.sql",
+  import.meta.url,
+);
+const reviewGuardSql = readFileSync(reviewGuardPath, "utf8");
 
 const coreTables = [
   "organisations",
@@ -141,4 +146,21 @@ assert.ok(
   "Only ready cohorts may be scheduled",
 );
 
-console.log(`Database migration checks passed (${coreTables.length} RLS-protected core tables, privacy boundaries, readiness automation, and guarded cohort lifecycle).`);
+assert.ok(
+  reviewGuardSql.includes("old.status <> 'pending_review'"),
+  "Only pending applications may receive a review decision",
+);
+assert.ok(
+  reviewGuardSql.includes("new.status not in ('verified', 'waitlisted', 'rejected')"),
+  "Application review decisions must use the approved state transitions",
+);
+assert.ok(
+  reviewGuardSql.includes("new.reviewed_by is distinct from (select auth.uid())"),
+  "Review actor attribution must match the authenticated reviewer",
+);
+assert.ok(
+  reviewGuardSql.includes("create trigger enrolments_guard_review_transition"),
+  "The application review guard must run on every enrolment update",
+);
+
+console.log(`Database migration checks passed (${coreTables.length} RLS-protected core tables, privacy boundaries, readiness automation, and guarded workflow transitions).`);
