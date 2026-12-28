@@ -1,0 +1,73 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { requirePortalRole } from "@/lib/auth/access";
+import { createClient } from "@/lib/supabase/server";
+
+const COHORT_MANAGER_ROLES = ["owner", "super_admin", "programme_admin"];
+
+export async function createCohort(formData: FormData) {
+  const user = await requirePortalRole("organisation");
+  const schoolId = String(formData.get("school_id") ?? "").trim();
+  const tradeId = String(formData.get("trade_id") ?? "").trim();
+  const title = String(formData.get("title") ?? "").trim();
+  const targetSize = Number(formData.get("target_size") ?? 15);
+
+  if (!schoolId || !tradeId || title.length < 2 || title.length > 160 ||
+      !Number.isInteger(targetSize) || targetSize < 1 || targetSize > 500) {
+    redirect("/organisation?cohort=invalid");
+  }
+
+  const supabase = await createClient();
+  const { data: memberships, error: membershipError } = await supabase
+    .from("organisation_memberships")
+    .select("organisation_id, role")
+    .eq("user_id", user.id)
+    .in("role", COHORT_MANAGER_ROLES);
+
+  if (membershipError || !memberships?.length) {
+    redirect("/organisation?cohort=forbidden");
+  }
+
+  const organisationIds = memberships.map((membership) => membership.organisation_id);
+  const { data: school, error: schoolError } = await supabase
+    .from("schools")
+    .select("id")
+    .eq("id", schoolId)
+    .in("organisation_id", organisationIds)
+    .eq("application_status", "approved")
+    .maybeSingle();
+
+  if (schoolError || !school) {
+    redirect("/organisation?cohort=school");
+  }
+
+  const { data: trade, error: tradeError } = await supabase
+    .from("trades")
+    .select("id")
+    .eq("id", tradeId)
+    .eq("is_active", true)
+    .maybeSingle();
+
+  if (tradeError || !trade) {
+    redirect("/organisation?cohort=trade");
+  }
+
+  const { error: insertError } = await supabase.from("cohorts").insert({
+    school_id: school.id,
+    trade_id: trade.id,
+    title,
+    target_size: targetSize,
+    status: "draft",
+    created_by: user.id,
+  });
+
+  if (insertError) {
+    redirect("/organisation?cohort=failed");
+  }
+
+  revalidatePath("/organisation");
+  revalidatePath("/school");
+  redirect("/organisation?cohort=created");
+}
