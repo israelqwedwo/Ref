@@ -6,6 +6,11 @@ const migrationPath = new URL(
   import.meta.url,
 );
 const sql = readFileSync(migrationPath, "utf8");
+const accessMigrationPath = new URL(
+  "../supabase/migrations/20261229000000_school_student_access.sql",
+  import.meta.url,
+);
+const accessSql = readFileSync(accessMigrationPath, "utf8");
 
 const coreTables = [
   "organisations",
@@ -55,4 +60,17 @@ assert.ok(
   "Authenticated tenants must not receive shared trade catalogue write grants",
 );
 
-console.log(`Database migration checks passed (${coreTables.length} RLS-protected core tables).`);
+assert.ok(
+  accessSql.includes("sm.role = 'school_admin'"),
+  "Only school administrators may access student PII through school membership",
+);
+assert.ok(
+  accessSql.includes("sm.user_id = (select auth.uid())"),
+  "School PII access must be scoped to the authenticated school administrator",
+);
+assert.ok(
+  !accessSql.includes("public.is_school_member(s.id)"),
+  "General school membership must not grant student PII access",
+);
+
+console.log(`Database migration checks passed (${coreTables.length} RLS-protected core tables and school PII access boundary).`);
