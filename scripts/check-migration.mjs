@@ -142,6 +142,18 @@ assert.ok(
   "Cohort lifecycle functions must validate manager roles in the database",
 );
 assert.ok(
+  lifecycleSql.includes("s.application_status = 'approved'"),
+  "Cohorts may only be created for approved schools",
+);
+assert.ok(
+  lifecycleSql.includes("created_by = (select auth.uid())"),
+  "Cohort creation must attribute the creator to the authenticated user",
+);
+assert.ok(
+  lifecycleSql.includes("t.id = trade_id and t.is_active"),
+  "Cohorts may only use active catalogue trades",
+);
+assert.ok(
   lifecycleSql.includes("v_status <> 'ready'"),
   "Only ready cohorts may be scheduled",
 );
