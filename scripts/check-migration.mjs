@@ -46,4 +46,13 @@ for (const invariant of requiredInvariants) {
   assert.ok(sql.includes(invariant), `Missing database invariant: ${invariant}`);
 }
 
+assert.ok(
+  !sql.includes('create policy "organisation members can manage trades"'),
+  "Shared trade catalogue must not have tenant-wide write access",
+);
+assert.ok(
+  !sql.includes("grant insert, update, delete on public.trades"),
+  "Authenticated tenants must not receive shared trade catalogue write grants",
+);
+
 console.log(`Database migration checks passed (${coreTables.length} RLS-protected core tables).`);
