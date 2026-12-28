@@ -6,6 +6,41 @@ const migrationPath = new URL(
   import.meta.url,
 );
 const sql = readFileSync(migrationPath, "utf8");
+const accessMigrationPath = new URL(
+  "../supabase/migrations/20261229000000_school_student_access.sql",
+  import.meta.url,
+);
+const accessSql = readFileSync(accessMigrationPath, "utf8");
+const readinessMigrationPath = new URL(
+  "../supabase/migrations/20261230000000_cohort_readiness.sql",
+  import.meta.url,
+);
+const readinessSql = readFileSync(readinessMigrationPath, "utf8");
+const lifecycleMigrationPath = new URL(
+  "../supabase/migrations/20261231000000_cohort_lifecycle_guards.sql",
+  import.meta.url,
+);
+const lifecycleSql = readFileSync(lifecycleMigrationPath, "utf8");
+const reviewGuardPath = new URL(
+  "../supabase/migrations/20270101000000_enrolment_review_guards.sql",
+  import.meta.url,
+);
+const reviewGuardSql = readFileSync(reviewGuardPath, "utf8");
+const reviewAuditPath = new URL(
+  "../supabase/migrations/20270102000000_enrolment_review_audit.sql",
+  import.meta.url,
+);
+const reviewAuditSql = readFileSync(reviewAuditPath, "utf8");
+const enrolmentInsertPath = new URL(
+  "../supabase/migrations/20270103000000_enrolment_insert_guards.sql",
+  import.meta.url,
+);
+const enrolmentInsertSql = readFileSync(enrolmentInsertPath, "utf8");
+const studentProfileInsertPath = new URL(
+  "../supabase/migrations/20270104000000_student_profile_insert_guards.sql",
+  import.meta.url,
+);
+const studentProfileInsertSql = readFileSync(studentProfileInsertPath, "utf8");
 
 const coreTables = [
   "organisations",
@@ -55,4 +90,147 @@ assert.ok(
   "Authenticated tenants must not receive shared trade catalogue write grants",
 );
 
-console.log(`Database migration checks passed (${coreTables.length} RLS-protected core tables).`);
+assert.ok(
+  accessSql.includes("sm.role = 'school_admin'"),
+  "Only school administrators may access student PII through school membership",
+);
+assert.ok(
+  accessSql.includes("sm.user_id = (select auth.uid())"),
+  "School PII access must be scoped to the authenticated school administrator",
+);
+assert.ok(
+  !accessSql.includes("public.is_school_member(s.id)"),
+  "General school membership must not grant student PII access",
+);
+assert.ok(
+  accessSql.includes("status = 'enrolling'"),
+  "Student cohort discovery must be limited to cohorts accepting applications",
+);
+assert.ok(
+  accessSql.includes("students can view cohorts accepting applications"),
+  "A dedicated student cohort discovery policy must exist",
+);
+
+assert.ok(
+  readinessSql.includes("for update;"),
+  "Readiness recalculation must lock the cohort row before counting verified enrolments",
+);
+assert.ok(
+  readinessSql.includes("e.status = 'verified'"),
+  "Only verified enrolments may count toward cohort readiness",
+);
+assert.ok(
+  readinessSql.includes("v_verified >= v_target"),
+  "A cohort must reach its configured target before becoming ready",
+);
+assert.ok(
+  readinessSql.includes("status = 'enrolling'"),
+  "A pre-scheduled cohort must reopen enrolment if verified count drops below target",
+);
+assert.ok(
+  readinessSql.includes("shortfall_flag = true"),
+  "Scheduled and in-progress cohorts must be flagged when they fall below target",
+);
+assert.ok(
+  readinessSql.includes("create table public.cohort_readiness_events"),
+  "Readiness transitions must be recorded in a dedicated event table",
+);
+assert.ok(
+  readinessSql.includes("alter table public.cohort_readiness_events enable row level security;"),
+  "Readiness event records must be protected by RLS",
+);
+
+assert.ok(
+  lifecycleSql.includes("revoke insert, update, delete on public.cohorts from authenticated;"),
+  "Authenticated tenants must not directly mutate or delete cohort lifecycle records",
+);
+assert.ok(
+  lifecycleSql.includes("grant insert (school_id, trade_id, title, target_size, created_by)"),
+  "Cohort creation must use a narrow insert-column grant",
+);
+assert.ok(
+  lifecycleSql.includes("and status = 'draft'"),
+  "Cohort creation must always start in draft status",
+);
+assert.ok(
+  lifecycleSql.includes("open_cohort_for_applications"),
+  "Opening applications must use a guarded database function",
+);
+assert.ok(
+  lifecycleSql.includes("schedule_cohort"),
+  "Scheduling must use a guarded database function",
+);
+assert.ok(
+  lifecycleSql.includes("m.role in ('owner', 'super_admin', 'programme_admin')"),
+  "Cohort lifecycle functions must validate manager roles in the database",
+);
+assert.ok(
+  lifecycleSql.includes("s.application_status = 'approved'"),
+  "Cohorts may only be created for approved schools",
+);
+assert.ok(
+  lifecycleSql.includes("created_by = (select auth.uid())"),
+  "Cohort creation must attribute the creator to the authenticated user",
+);
+assert.ok(
+  lifecycleSql.includes("t.id = trade_id and t.is_active"),
+  "Cohorts may only use active catalogue trades",
+);
+assert.ok(
+  lifecycleSql.includes("v_status <> 'ready'"),
+  "Only ready cohorts may be scheduled",
+);
+
+assert.ok(
+  reviewGuardSql.includes("old.status <> 'pending_review'"),
+  "Only pending applications may receive a review decision",
+);
+assert.ok(
+  reviewGuardSql.includes("new.status not in ('verified', 'waitlisted', 'rejected')"),
+  "Application review decisions must use the approved state transitions",
+);
+assert.ok(
+  reviewGuardSql.includes("new.reviewed_by is distinct from (select auth.uid())"),
+  "Review actor attribution must match the authenticated reviewer",
+);
+assert.ok(
+  reviewGuardSql.includes("create trigger enrolments_guard_review_transition"),
+  "The application review guard must run on every enrolment update",
+);
+
+assert.ok(
+  reviewAuditSql.includes("create table public.enrolment_review_events"),
+  "Application decisions must be captured in an audit table",
+);
+assert.ok(
+  reviewAuditSql.includes("alter table public.enrolment_review_events enable row level security;"),
+  "Application review audit records must be protected by RLS",
+);
+assert.ok(
+  reviewAuditSql.includes("after update of status on public.enrolments"),
+  "Application review audit events must be written from the database transition",
+);
+assert.ok(
+  reviewAuditSql.includes("new.reviewed_by"),
+  "Application review audit events must preserve reviewer attribution",
+);
+
+assert.ok(
+  enrolmentInsertSql.includes("revoke insert on public.enrolments from authenticated;"),
+  "Student inserts must not retain table-wide enrolment privileges",
+);
+assert.ok(
+  enrolmentInsertSql.includes("grant insert (cohort_id, student_id, application_note)"),
+  "Student applications may only set their cohort, own student profile, and application note",
+);
+
+assert.ok(
+  studentProfileInsertSql.includes("revoke insert on public.student_profiles from authenticated;"),
+  "Student profiles must not retain table-wide insert privileges",
+);
+assert.ok(
+  studentProfileInsertSql.includes("grant insert (\n  user_id,\n  full_name,"),
+  "Student profile inserts must be limited to approved profile fields",
+);
+
+console.log(`Database migration checks passed (${coreTables.length} RLS-protected core tables, privacy boundaries, readiness automation, guarded transitions, and review audit).`);

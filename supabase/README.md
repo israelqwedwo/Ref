@@ -14,11 +14,11 @@ Do not paste database passwords, service-role keys, or access tokens into chat o
 
 ## Initial core schema
 
-The first migration establishes organisations, profiles, organisation and school memberships, schools, trades, cohorts, student profiles, and cohort enrolments. Row Level Security is enabled on every table.
+The ordered migrations establish organisations, profiles, organisation and school memberships, schools, trades, cohorts, student profiles, and cohort enrolments. Follow-up migrations narrow school-level student PII access to `school_admin`, permit students with provisioned profiles to browse enrolling cohorts, add transactional readiness recalculation and aggregate readiness events, enforce cohort lifecycle and enrolment review transitions in PostgreSQL, and record application decisions in an append-only review audit table. Student profile and enrolment inserts use narrow column-level grants so clients cannot forge generated IDs, timestamps, review outcomes, or reviewer attribution. Cohort application opening and scheduling use role-checked database functions; direct authenticated cohort updates are revoked. Application decisions are limited to pending-review records and must record the authenticated reviewer. Row Level Security is enabled on every table.
 
 The migration intentionally does not provide client-side writes for organisation or membership provisioning. Those operations must be performed by trusted server-side administration after the organisation confirms its onboarding and role-granting process.
 
-The initial policies are a security baseline, not a substitute for a full permission and safeguarding review. In particular, decide whether school staff should see identifiable student enrolment details before enabling school accounts in production.
+School members can see their own school and cohort summaries. Only `school_admin` members can access identifiable student profiles and enrolment records for their school; ordinary `school_staff` members do not receive student PII. Authorised organisation programme roles also retain scoped review access. This is a protective baseline and still requires database-level RLS tests and formal safeguarding approval before production.
 
 ## Authentication setup
 
@@ -32,4 +32,4 @@ For an initial development environment:
 4. Add the project URL and anon/public key to the deployment environment as `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
 5. Keep service-role credentials out of browser bundles and source control. They are not required for the current sign-in flow.
 
-Organisation and school memberships must be provisioned through a trusted administrative process. Do not grant roles by accepting a role name from a browser form. Student self-registration and password recovery will be implemented as separate reviewed workflows.
+Organisation and school memberships must be provisioned through a trusted administrative process. Do not grant roles by accepting a role name from a browser form. The student application flow is available only to accounts that already have a provisioned student profile; public student sign-up, trusted invitation automation, and password recovery are not implemented yet.
