@@ -11,6 +11,11 @@ const accessMigrationPath = new URL(
   import.meta.url,
 );
 const accessSql = readFileSync(accessMigrationPath, "utf8");
+const readinessMigrationPath = new URL(
+  "../supabase/migrations/20261230000000_cohort_readiness.sql",
+  import.meta.url,
+);
+const readinessSql = readFileSync(readinessMigrationPath, "utf8");
 
 const coreTables = [
   "organisations",
@@ -81,4 +86,33 @@ assert.ok(
   "A dedicated student cohort discovery policy must exist",
 );
 
-console.log(`Database migration checks passed (${coreTables.length} RLS-protected core tables and school PII access boundary).`);
+assert.ok(
+  readinessSql.includes("for update;"),
+  "Readiness recalculation must lock the cohort row before counting verified enrolments",
+);
+assert.ok(
+  readinessSql.includes("e.status = 'verified'"),
+  "Only verified enrolments may count toward cohort readiness",
+);
+assert.ok(
+  readinessSql.includes("v_verified >= v_target"),
+  "A cohort must reach its configured target before becoming ready",
+);
+assert.ok(
+  readinessSql.includes("status = 'enrolling'"),
+  "A pre-scheduled cohort must reopen enrolment if verified count drops below target",
+);
+assert.ok(
+  readinessSql.includes("shortfall_flag = true"),
+  "Scheduled and in-progress cohorts must be flagged when they fall below target",
+);
+assert.ok(
+  readinessSql.includes("create table public.cohort_readiness_events"),
+  "Readiness transitions must be recorded in a dedicated event table",
+);
+assert.ok(
+  readinessSql.includes("alter table public.cohort_readiness_events enable row level security;"),
+  "Readiness event records must be protected by RLS",
+);
+
+console.log(`Database migration checks passed (${coreTables.length} RLS-protected core tables, school PII boundary, and readiness automation).`);
