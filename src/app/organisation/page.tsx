@@ -35,7 +35,7 @@ export default async function OrganisationPage() {
 
   const { data: memberships, error: membershipError } = await supabase
     .from("organisation_memberships")
-    .select("organisation_id, role, organisations(name)")
+    .select("organisation_id, role")
     .eq("user_id", user.id);
 
   const organisationIds = (memberships ?? []).map((item) => item.organisation_id);
@@ -58,12 +58,15 @@ export default async function OrganisationPage() {
     : { data: [], error: null };
 
   const cohorts = (cohortData ?? []) as CohortRow[];
+  const { data: organisation } = organisationIds.length
+    ? await supabase
+        .from("organisations")
+        .select("name")
+        .eq("id", organisationIds[0])
+        .maybeSingle()
+    : { data: null };
   const hasError = Boolean(membershipError || schoolError || cohortError);
-  const organisationName = memberships?.[0]?.organisations
-    ? (Array.isArray(memberships[0].organisations)
-        ? memberships[0].organisations[0]?.name
-        : memberships[0].organisations.name)
-    : "Programme overview";
+  const organisationName = organisation?.name ?? "Programme overview";
 
   return (
     <PortalShell
