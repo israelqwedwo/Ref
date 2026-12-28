@@ -72,5 +72,13 @@ assert.ok(
   !accessSql.includes("public.is_school_member(s.id)"),
   "General school membership must not grant student PII access",
 );
+assert.ok(
+  accessSql.includes("status = 'enrolling'"),
+  "Student cohort discovery must be limited to cohorts accepting applications",
+);
+assert.ok(
+  accessSql.includes("students can view cohorts accepting applications"),
+  "A dedicated student cohort discovery policy must exist",
+);
 
 console.log(`Database migration checks passed (${coreTables.length} RLS-protected core tables and school PII access boundary).`);
