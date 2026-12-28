@@ -131,8 +131,17 @@ assert.ok(
 );
 
 assert.ok(
-  lifecycleSql.includes("revoke update, delete on public.cohorts from authenticated;"),
+  lifecycleSql.includes("revoke insert, update, delete on public.cohorts from authenticated;"),
   "Authenticated tenants must not directly mutate or delete cohort lifecycle records",
+);
+assert.ok(
+  lifecycleSql.includes("grant insert (school_id, trade_id, title, target_size, created_by)"),
+  "Cohort creation must use a narrow insert-column grant",
+);
+assert.ok(
+  lifecycleSql.includes("and status = 'draft'"),
+  "Cohort creation must always start in draft status",
+);
 );
 assert.ok(
   lifecycleSql.includes("open_cohort_for_applications"),
