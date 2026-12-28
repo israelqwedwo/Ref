@@ -130,6 +130,7 @@ create table public.cohorts (
 create table public.student_profiles (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null unique references public.profiles(id) on delete cascade,
+  full_name text not null check (length(trim(full_name)) between 2 and 160),
   date_of_birth date,
   guardian_name text check (guardian_name is null or length(guardian_name) <= 160),
   guardian_phone text check (guardian_phone is null or length(guardian_phone) <= 32),
