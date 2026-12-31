@@ -81,6 +81,12 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
             </button>
           </form>
 
+          <div className="mt-4 text-right">
+            <Link href="/forgot-password" className="text-sm font-semibold text-forest hover:underline">
+              Forgot password?
+            </Link>
+          </div>
+
           <p className="mt-7 text-xs leading-6 text-ink/45">
             Accounts are currently created by the programme team. If you need access, contact your programme administrator.
           </p>
