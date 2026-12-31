@@ -46,7 +46,7 @@ export default function HomePage() {
             </span>
           </a>
 
-          <nav aria-label="Main navigation" className="hidden items-center gap-8 text-sm font-medium text-ink/70 md:flex">
+          <nav aria-label="Main navigation" className="hidden items-center gap-8 text-sm font-medium text-ink/70 lg:flex">
             <a className="transition hover:text-forest" href="#trades">Our trades</a>
             <a className="transition hover:text-forest" href="#how-it-works">How it works</a>
             <a className="transition hover:text-forest" href="#schools">Schools</a>
@@ -54,12 +54,12 @@ export default function HomePage() {
           </nav>
 
           <div className="flex items-center gap-3">
-            <a href="/login" className="hidden rounded-full px-4 py-3 text-sm font-bold text-ink transition hover:text-forest sm:inline-flex">
+            <a href="/login" className="inline-flex rounded-full border border-ink/15 px-4 py-3 text-sm font-bold text-ink transition hover:border-forest hover:text-forest">
               Sign in
             </a>
             <a
-              href="#apply"
-              className="rounded-full bg-forest px-5 py-3 text-sm font-bold text-white transition hover:bg-[#104b3c] focus:outline-none focus:ring-2 focus:ring-forest focus:ring-offset-2"
+              href="#partners"
+              className="hidden rounded-full bg-forest px-5 py-3 text-sm font-bold text-white transition hover:bg-[#104b3c] focus:outline-none focus:ring-2 focus:ring-forest focus:ring-offset-2 sm:inline-flex"
             >
               Get involved <span aria-hidden="true">↗</span>
             </a>
@@ -80,8 +80,8 @@ export default function HomePage() {
               We connect schools and students to hands-on vocational training that builds confidence, practical ability, and pathways to opportunity.
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-3">
-              <a href="#apply" className="rounded-full bg-forest px-7 py-4 text-sm font-bold text-white shadow-soft transition hover:-translate-y-0.5 hover:bg-[#104b3c]">
-                Explore applications <span aria-hidden="true">↗</span>
+              <a href="#how-it-works" className="rounded-full bg-forest px-7 py-4 text-sm font-bold text-white shadow-soft transition hover:-translate-y-0.5 hover:bg-[#104b3c]">
+                How it works <span aria-hidden="true">↗</span>
               </a>
               <a href="#trades" className="rounded-full border border-ink/15 px-7 py-4 text-sm font-bold text-ink transition hover:border-forest hover:text-forest">
                 Explore our trades
@@ -207,7 +207,7 @@ export default function HomePage() {
               Approved school and cohort progress will be shared here as the programme grows. Public updates will use verified aggregate figures and protect student privacy.
             </p>
             <a href="#apply" className="mt-7 inline-flex rounded-full border border-ink/15 px-6 py-3 text-sm font-bold transition hover:border-forest hover:text-forest">
-              Register your school <span className="ml-2" aria-hidden="true">↗</span>
+              Application information <span className="ml-2" aria-hidden="true">↗</span>
             </a>
           </div>
           <div className="rounded-3xl bg-paper p-8 sm:p-10">
@@ -239,8 +239,8 @@ export default function HomePage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-3 md:flex-col">
-            <a href="#apply" className="rounded-full bg-white px-6 py-3.5 text-center text-sm font-bold text-forest transition hover:bg-[#e6f2e9]">Partner with us ↗</a>
-            <a href="#apply" className="rounded-full border border-white/30 px-6 py-3.5 text-center text-sm font-bold text-white transition hover:bg-white/10">Support a cohort</a>
+            <a href="#apply" className="rounded-full bg-white px-6 py-3.5 text-center text-sm font-bold text-forest transition hover:bg-[#e6f2e9]">Partnership information ↗</a>
+            <a href="#schools" className="rounded-full border border-white/30 px-6 py-3.5 text-center text-sm font-bold text-white transition hover:bg-white/10">View programme progress</a>
           </div>
         </div>
       </section>
@@ -252,13 +252,13 @@ export default function HomePage() {
             Be part of a future built with practical skills.
           </h2>
           <p className="mx-auto mt-5 max-w-[510px] text-sm leading-7 text-ink/60">
-            School applications and student enrolment will have separate guided journeys in the platform.
+            The public application forms are still being prepared. Programme team members can already use the secure sign-in page; school and student applications will be enabled here when their review workflows are ready.
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <a href="#apply" className="rounded-full bg-forest px-7 py-4 text-sm font-bold text-white transition hover:bg-[#104b3c]">School application ↗</a>
-            <a href="#apply" className="rounded-full border border-ink/15 px-7 py-4 text-sm font-bold transition hover:border-forest hover:text-forest">Student enquiry ↗</a>
+            <a href="#schools" className="rounded-full bg-forest px-7 py-4 text-sm font-bold text-white transition hover:bg-[#104b3c]">For schools ↗</a>
+            <a href="#trades" className="rounded-full border border-ink/15 px-7 py-4 text-sm font-bold transition hover:border-forest hover:text-forest">Explore student pathways ↗</a>
           </div>
-          <p className="mt-5 text-[11px] text-ink/40">Contact links are temporary until the programme&apos;s official contact details and application workflows are configured.</p>
+          <p className="mt-5 text-[11px] text-ink/40">Applications are not yet open. Please use the sign-in link only if the programme team has already created an account for you.</p>
         </div>
       </section>
 
