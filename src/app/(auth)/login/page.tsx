@@ -9,6 +9,7 @@ const errorMessages: Record<string, string> = {
   "missing-fields": "Enter both your email address and password.",
   "invalid-credentials": "Those details could not be verified. Check them and try again.",
   "auth-callback": "This sign-in link could not be completed. Request a fresh invitation and open the new link.",
+  "password-updated": "Your password has been updated. Sign in with your new password.",
 };
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
