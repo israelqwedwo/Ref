@@ -16,6 +16,17 @@ type SchoolRow = {
   review_note: string | null;
 };
 
+type PendingSchoolApplicationRow = {
+  id: string;
+  name: string;
+  region: string | null;
+  district: string | null;
+  contact_name: string | null;
+  contact_email: string | null;
+  contact_phone: string | null;
+  application_note: string | null;
+  created_at: string;
+};
 type PendingEnrolmentRow = { id: string; cohort_id: string; student_id: string; created_at: string };
 type StudentNameRow = { id: string; full_name: string };
 type CohortLabelRow = { id: string; title: string };
@@ -53,6 +64,12 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
     .eq("user_id", user.id);
 
   const organisationIds = (memberships ?? []).map((item) => item.organisation_id);
+  const canCreateCohorts = (memberships ?? []).some((membership) =>
+    ["owner", "super_admin", "programme_admin"].includes(membership.role),
+  );
+  const canReviewApplications = (memberships ?? []).some((membership) =>
+    ["owner", "super_admin", "programme_admin", "reviewer"].includes(membership.role),
+  );
   const { data: schoolData, error: schoolError } = organisationIds.length
     ? await supabase
         .from("schools")
@@ -62,6 +79,15 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
     : { data: [], error: null };
 
   const schools = (schoolData ?? []) as SchoolRow[];
+  const { data: pendingSchoolData, error: pendingSchoolError } = canReviewApplications && organisationIds.length
+    ? await supabase
+        .from("schools")
+        .select("id, name, region, district, contact_name, contact_email, contact_phone, application_note, created_at")
+        .in("organisation_id", organisationIds)
+        .eq("application_status", "pending_review")
+        .order("created_at", { ascending: true })
+    : { data: [], error: null };
+  const pendingSchoolApplications = (pendingSchoolData ?? []) as PendingSchoolApplicationRow[];
   const { data: tradeData } = await supabase
     .from("trades")
     .select("id, name")
@@ -85,14 +111,8 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
         .eq("id", organisationIds[0])
         .maybeSingle()
     : { data: null };
-  const hasError = Boolean(membershipError || schoolError || cohortError);
+  const hasError = Boolean(membershipError || schoolError || pendingSchoolError || cohortError);
   const organisationName = organisation?.name ?? "Programme overview";
-  const canCreateCohorts = (memberships ?? []).some((membership) =>
-    ["owner", "super_admin", "programme_admin"].includes(membership.role),
-  );
-  const canReviewApplications = (memberships ?? []).some((membership) =>
-    ["owner", "super_admin", "programme_admin", "reviewer"].includes(membership.role),
-  );
   const cohortIds = cohorts.map((cohort) => cohort.id);
   const { data: pendingData, error: pendingError } = canReviewApplications && cohortIds.length
     ? await supabase
@@ -203,7 +223,7 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
             ) : <EmptyState title="No schools have been added yet" text="School records will appear here after an application is recorded and approved." />}
           </section>
           <section id="school-applications" className="mt-10 scroll-mt-28 grid gap-5 lg:grid-cols-[0.9fr_1.1fr]">
-            <div className="rounded-2xl border border-ink/10 bg-white p-5 shadow-soft sm:p-7">
+            {canCreateCohorts ? <div className="rounded-2xl border border-ink/10 bg-white p-5 shadow-soft sm:p-7">
               <p className="eyebrow">School intake</p>
               <h2 className="mt-2 text-xl font-semibold">Record a school application</h2>
               <p className="mt-2 text-sm leading-6 text-ink/55">
@@ -249,15 +269,15 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
                 <button type="submit" className="mt-1 rounded-full bg-forest px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#104b3c]">Save pending application</button>
               </form>
               <p className="mt-3 text-[11px] leading-5 text-ink/45">This is an internal intake tool. Public self-service school applications are not open yet.</p>
-            </div>
-            <div className="rounded-2xl border border-ink/10 bg-white p-5 shadow-soft sm:p-7">
+            </div> : null}
+            {canReviewApplications ? <div className="rounded-2xl border border-ink/10 bg-white p-5 shadow-soft sm:p-7">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div><p className="eyebrow">Review queue</p><h2 className="mt-2 text-xl font-semibold">Pending school applications</h2></div>
-                <span className="text-xs text-ink/50">{schools.filter((school) => school.application_status === "pending_review").length} awaiting review</span>
+                <span className="text-xs text-ink/50">{pendingSchoolApplications.length} awaiting review</span>
               </div>
-              {schools.filter((school) => school.application_status === "pending_review").length ? (
+              {pendingSchoolApplications.length ? (
                 <div className="mt-4 divide-y divide-ink/10">
-                  {schools.filter((school) => school.application_status === "pending_review").map((school) => (
+                  {pendingSchoolApplications.map((school) => (
                     <article key={school.id} className="py-5 first:pt-1">
                       <h3 className="font-semibold">{school.name}</h3>
                       <p className="mt-1 text-xs text-ink/50">{[school.district, school.region].filter(Boolean).join(", ") || "Location not supplied"}</p>
@@ -281,7 +301,7 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
                 </div>
               ) : <EmptyState title="No applications awaiting review" text="New school applications recorded by your programme team will appear here." />}
               <p className="mt-4 border-t border-ink/10 pt-4 text-[11px] leading-5 text-ink/45">Approval creates an approved school record for cohort setup. School staff accounts and access must be provisioned separately.</p>
-            </div>
+            </div> : null}
           </section>
           {canCreateCohorts ? (
             <section id="setup" className="mt-10 scroll-mt-28 rounded-2xl border border-ink/10 bg-white p-5 shadow-soft sm:p-7">
