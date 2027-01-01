@@ -15,6 +15,7 @@ const organisationLinks = [
   { href: "/organisation#overview", label: "Overview" },
   { href: "/organisation#schools", label: "Schools" },
   { href: "/organisation#school-applications", label: "School applications" },
+  { href: "/organisation#school-access", label: "School access" },
   { href: "/organisation#setup", label: "Cohort setup" },
   { href: "/organisation#applications", label: "Applications" },
   { href: "/organisation#delivery", label: "Delivery" },
