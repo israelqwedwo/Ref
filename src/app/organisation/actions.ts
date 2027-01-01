@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { requirePortalRole } from "@/lib/auth/access";
 import { createClient } from "@/lib/supabase/server";
@@ -143,12 +142,10 @@ export async function inviteSchoolStaff(formData: FormData) {
     redirect("/organisation?schoolAccess=school");
   }
 
-  let admin;
-  try {
-    admin = createAdminClient();
-  } catch {
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
     redirect("/organisation?schoolAccess=configuration");
   }
+  const admin = createAdminClient();
 
   const { data: invitation, error: invitationError } = await admin
     .from("school_staff_invitations")
@@ -168,9 +165,7 @@ export async function inviteSchoolStaff(formData: FormData) {
       : "/organisation?schoolAccess=failed");
   }
 
-  const requestHeaders = await headers();
   const origin = process.env.NEXT_PUBLIC_SITE_URL ??
-    requestHeaders.get("origin") ??
     "https://ref-israe-azidors-projects.vercel.app";
   const redirectTo = new URL("/auth/callback?next=/school", origin).toString();
 
