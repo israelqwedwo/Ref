@@ -1,7 +1,7 @@
 import { requirePortalRole } from "@/lib/auth/access";
 import { createClient } from "@/lib/supabase/server";
 import { PortalShell } from "@/components/portal-shell";
-import { createCohort, openCohortForApplications, reviewEnrolment, scheduleCohort } from "./actions";
+import { createCohort, createSchoolApplication, openCohortForApplications, reviewEnrolment, reviewSchoolApplication, scheduleCohort } from "./actions";
 
 type SchoolRow = {
   id: string;
@@ -11,6 +11,17 @@ type SchoolRow = {
   application_status: string;
 };
 
+type PendingSchoolApplicationRow = {
+  id: string;
+  name: string;
+  region: string | null;
+  district: string | null;
+  contact_name: string | null;
+  contact_email: string | null;
+  contact_phone: string | null;
+  application_note: string | null;
+  created_at: string;
+};
 type PendingEnrolmentRow = { id: string; cohort_id: string; student_id: string; created_at: string };
 type StudentNameRow = { id: string; full_name: string };
 type CohortLabelRow = { id: string; title: string };
@@ -35,10 +46,10 @@ function label(value: string) {
   return value.replaceAll("_", " ");
 }
 
-type OrganisationPageProps = { searchParams: Promise<{ cohort?: string; review?: string }> };
+type OrganisationPageProps = { searchParams: Promise<{ cohort?: string; review?: string; school?: string }> };
 
 export default async function OrganisationPage({ searchParams }: OrganisationPageProps) {
-  const { cohort: cohortNotice, review: reviewNotice } = await searchParams;
+  const { cohort: cohortNotice, review: reviewNotice, school: schoolNotice } = await searchParams;
   const user = await requirePortalRole("organisation");
   const supabase = await createClient();
 
@@ -48,6 +59,12 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
     .eq("user_id", user.id);
 
   const organisationIds = (memberships ?? []).map((item) => item.organisation_id);
+  const canCreateCohorts = (memberships ?? []).some((membership) =>
+    ["owner", "super_admin", "programme_admin"].includes(membership.role),
+  );
+  const canReviewApplications = (memberships ?? []).some((membership) =>
+    ["owner", "super_admin", "programme_admin", "reviewer"].includes(membership.role),
+  );
   const { data: schoolData, error: schoolError } = organisationIds.length
     ? await supabase
         .from("schools")
@@ -57,6 +74,15 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
     : { data: [], error: null };
 
   const schools = (schoolData ?? []) as SchoolRow[];
+  const { data: pendingSchoolData, error: pendingSchoolError } = canReviewApplications && organisationIds.length
+    ? await supabase
+        .from("schools")
+        .select("id, name, region, district, contact_name, contact_email, contact_phone, application_note, created_at")
+        .in("organisation_id", organisationIds)
+        .eq("application_status", "pending_review")
+        .order("created_at", { ascending: true })
+    : { data: [], error: null };
+  const pendingSchoolApplications = (pendingSchoolData ?? []) as PendingSchoolApplicationRow[];
   const { data: tradeData } = await supabase
     .from("trades")
     .select("id, name")
@@ -80,14 +106,8 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
         .eq("id", organisationIds[0])
         .maybeSingle()
     : { data: null };
-  const hasError = Boolean(membershipError || schoolError || cohortError);
+  const hasError = Boolean(membershipError || schoolError || pendingSchoolError || cohortError);
   const organisationName = organisation?.name ?? "Programme overview";
-  const canCreateCohorts = (memberships ?? []).some((membership) =>
-    ["owner", "super_admin", "programme_admin"].includes(membership.role),
-  );
-  const canReviewApplications = (memberships ?? []).some((membership) =>
-    ["owner", "super_admin", "programme_admin", "reviewer"].includes(membership.role),
-  );
   const cohortIds = cohorts.map((cohort) => cohort.id);
   const { data: pendingData, error: pendingError } = canReviewApplications && cohortIds.length
     ? await supabase
@@ -123,6 +143,14 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
     trade: "Choose an active trade from the catalogue.",
     failed: "The cohort could not be created. Please try again or contact support.",
   };
+  const schoolMessages: Record<string, string> = {
+    created: "The school application has been recorded and is awaiting review.",
+    invalid: "Check the school name and contact details, then try again.",
+    forbidden: "Your account is not authorised to register or review school applications.",
+    updated: "The school application decision has been saved.",
+    stale: "That school application has already been reviewed or is no longer available.",
+    failed: "The school application could not be saved. Please try again.",
+  };
   const reviewMessages: Record<string, string> = {
     updated: "The application decision has been saved.",
     invalid: "The application decision was not valid.",
@@ -141,6 +169,11 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
       {cohortNotice && noticeMessages[cohortNotice] ? (
         <p role="status" className="mb-6 rounded-xl border border-ink/10 bg-white px-4 py-3 text-sm text-ink/70">
           {noticeMessages[cohortNotice]}
+        </p>
+      ) : null}
+      {schoolNotice && schoolMessages[schoolNotice] ? (
+        <p role="status" className="mb-6 rounded-xl border border-ink/10 bg-white px-4 py-3 text-sm text-ink/70">
+          {schoolMessages[schoolNotice]}
         </p>
       ) : null}
       {reviewNotice && reviewMessages[reviewNotice] ? (
@@ -182,7 +215,88 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
                   );
                 })}
               </div>
-            ) : <EmptyState title="No schools have been added yet" text="Approved school records will appear here when they are provisioned for your organisation." />}
+            ) : <EmptyState title="No schools have been added yet" text="School records will appear here after an application is recorded and approved." />}
+          </section>
+          <section id="school-applications" className="mt-10 scroll-mt-28 grid gap-5 lg:grid-cols-[0.9fr_1.1fr]">
+            {canCreateCohorts ? <div className="rounded-2xl border border-ink/10 bg-white p-5 shadow-soft sm:p-7">
+              <p className="eyebrow">School intake</p>
+              <h2 className="mt-2 text-xl font-semibold">Record a school application</h2>
+              <p className="mt-2 text-sm leading-6 text-ink/55">
+                Enter details from a school application received by your programme team. New records remain pending until an authorised reviewer makes a decision.
+              </p>
+              <form action={createSchoolApplication} className="mt-5 grid gap-3">
+                <label className="block">
+                  <span className="text-xs font-semibold text-ink/65">School name</span>
+                  <input required minLength={2} maxLength={180} name="name" placeholder="School's registered name" className="mt-1.5 w-full rounded-xl border border-ink/15 bg-white px-3 py-3 text-sm" />
+                </label>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-semibold text-ink/65">Region</span>
+                    <input maxLength={100} name="region" placeholder="e.g. Greater Accra" className="mt-1.5 w-full rounded-xl border border-ink/15 bg-white px-3 py-3 text-sm" />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-semibold text-ink/65">District</span>
+                    <input maxLength={100} name="district" placeholder="District" className="mt-1.5 w-full rounded-xl border border-ink/15 bg-white px-3 py-3 text-sm" />
+                  </label>
+                </div>
+                <label className="block">
+                  <span className="text-xs font-semibold text-ink/65">School address</span>
+                  <input maxLength={500} name="address" placeholder="Street, town or digital address" className="mt-1.5 w-full rounded-xl border border-ink/15 bg-white px-3 py-3 text-sm" />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-semibold text-ink/65">Contact person</span>
+                  <input maxLength={160} name="contact_name" placeholder="Applicant or school representative" className="mt-1.5 w-full rounded-xl border border-ink/15 bg-white px-3 py-3 text-sm" />
+                </label>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-semibold text-ink/65">Contact email</span>
+                    <input type="email" maxLength={254} name="contact_email" placeholder="name@school.edu" className="mt-1.5 w-full rounded-xl border border-ink/15 bg-white px-3 py-3 text-sm" />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-semibold text-ink/65">Contact phone</span>
+                    <input type="tel" maxLength={32} name="contact_phone" placeholder="School contact number" className="mt-1.5 w-full rounded-xl border border-ink/15 bg-white px-3 py-3 text-sm" />
+                  </label>
+                </div>
+                <label className="block">
+                  <span className="text-xs font-semibold text-ink/65">Application summary</span>
+                  <textarea maxLength={2000} rows={3} name="application_note" placeholder="Briefly record the school's request or relevant context." className="mt-1.5 w-full rounded-xl border border-ink/15 bg-white px-3 py-3 text-sm" />
+                </label>
+                <button type="submit" className="mt-1 rounded-full bg-forest px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#104b3c]">Save pending application</button>
+              </form>
+              <p className="mt-3 text-[11px] leading-5 text-ink/45">This is an internal intake tool. Public self-service school applications are not open yet.</p>
+            </div> : null}
+            {canReviewApplications ? <div className="rounded-2xl border border-ink/10 bg-white p-5 shadow-soft sm:p-7">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div><p className="eyebrow">Review queue</p><h2 className="mt-2 text-xl font-semibold">Pending school applications</h2></div>
+                <span className="text-xs text-ink/50">{pendingSchoolApplications.length} awaiting review</span>
+              </div>
+              {pendingSchoolApplications.length ? (
+                <div className="mt-4 divide-y divide-ink/10">
+                  {pendingSchoolApplications.map((school) => (
+                    <article key={school.id} className="py-5 first:pt-1">
+                      <h3 className="font-semibold">{school.name}</h3>
+                      <p className="mt-1 text-xs text-ink/50">{[school.district, school.region].filter(Boolean).join(", ") || "Location not supplied"}</p>
+                      {school.contact_name || school.contact_email || school.contact_phone ? (
+                        <p className="mt-2 text-xs leading-5 text-ink/60">{[school.contact_name, school.contact_email, school.contact_phone].filter(Boolean).join(" · ")}</p>
+                      ) : null}
+                      {school.application_note ? <p className="mt-3 rounded-xl bg-paper p-3 text-xs leading-5 text-ink/60">{school.application_note}</p> : null}
+                      <form action={reviewSchoolApplication} className="mt-4 grid gap-2">
+                        <input type="hidden" name="school_id" value={school.id} />
+                        <label className="block">
+                          <span className="text-xs font-semibold text-ink/65">Reviewer note (optional)</span>
+                          <textarea name="review_note" maxLength={2000} rows={2} className="mt-1 w-full rounded-xl border border-ink/15 bg-white px-3 py-2 text-sm" placeholder="Record the reason for your decision." />
+                        </label>
+                        <div className="flex flex-wrap gap-2">
+                          <button type="submit" name="decision" value="approved" className="rounded-full bg-forest px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#104b3c]">Approve school</button>
+                          <button type="submit" name="decision" value="rejected" className="rounded-full border border-red-200 px-4 py-2.5 text-xs font-semibold text-red-700 hover:bg-red-50">Reject application</button>
+                        </div>
+                      </form>
+                    </article>
+                  ))}
+                </div>
+              ) : <EmptyState title="No applications awaiting review" text="New school applications recorded by your programme team will appear here." />}
+              <p className="mt-4 border-t border-ink/10 pt-4 text-[11px] leading-5 text-ink/45">Approval creates an approved school record for cohort setup. School staff accounts and access must be provisioned separately.</p>
+            </div> : null}
           </section>
           {canCreateCohorts ? (
             <section id="setup" className="mt-10 scroll-mt-28 rounded-2xl border border-ink/10 bg-white p-5 shadow-soft sm:p-7">
