@@ -239,7 +239,6 @@ assert.ok(
   "Student profile inserts must be limited to approved profile fields",
 );
 
-console.log(`Database migration checks passed (${coreTables.length} RLS-protected core tables, privacy boundaries, readiness automation, guarded transitions, and review audit).`);
 
 assert.ok(
   schoolApplicationSql.includes("application_status = 'pending_review'"),
@@ -269,3 +268,5 @@ assert.ok(
   schoolApplicationSql.includes("grant update ("),
   "School application decisions must use a narrow update-column grant",
 );
+
+console.log(`Database migration checks passed (${coreTables.length} RLS-protected core tables, privacy boundaries, readiness automation, guarded transitions, and review audit).`);
