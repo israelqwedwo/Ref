@@ -146,22 +146,30 @@ create policy "authorised delivery staff can view attendance"
   on public.attendance_records for select to authenticated
   using (
     public.can_access_student(student_id)
-    and exists (
-      select 1
-      from public.cohort_sessions cs
-      where cs.id = session_id
-        and (
-          public.can_manage_cohort_delivery(cs.cohort_id)
-          or public.is_assigned_cohort_facilitator(cs.cohort_id)
-          or exists (
-            select 1
-            from public.cohorts c
-            join public.school_memberships sm on sm.school_id = c.school_id
-            where c.id = cs.cohort_id
-              and sm.user_id = (select auth.uid())
-              and sm.role = 'school_admin'
+    and (
+      exists (
+        select 1
+        from public.student_profiles sp
+        where sp.id = attendance_records.student_id
+          and sp.user_id = (select auth.uid())
+      )
+      or exists (
+        select 1
+        from public.cohort_sessions cs
+        where cs.id = session_id
+          and (
+            public.can_manage_cohort_delivery(cs.cohort_id)
+            or public.is_assigned_cohort_facilitator(cs.cohort_id)
+            or exists (
+              select 1
+              from public.cohorts c
+              join public.school_memberships sm on sm.school_id = c.school_id
+              where c.id = cs.cohort_id
+                and sm.user_id = (select auth.uid())
+                and sm.role = 'school_admin'
+            )
           )
-        )
+      )
     )
   );
 
