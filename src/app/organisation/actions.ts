@@ -1,9 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { requirePortalRole } from "@/lib/auth/access";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 const COHORT_MANAGER_ROLES = ["owner", "super_admin", "programme_admin"];
 
@@ -99,6 +101,129 @@ export async function reviewSchoolApplication(formData: FormData) {
   revalidatePath("/organisation");
   revalidatePath("/school");
   redirect("/organisation?school=updated");
+}
+
+
+export async function inviteSchoolStaff(formData: FormData) {
+  const user = await requirePortalRole("organisation");
+  const schoolId = String(formData.get("school_id") ?? "").trim();
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  const role = String(formData.get("role") ?? "school_staff");
+
+  if (
+    !schoolId ||
+    email.length > 254 ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+    !["school_admin", "school_staff"].includes(role)
+  ) {
+    redirect("/organisation?schoolAccess=invalid");
+  }
+
+  const supabase = await createClient();
+  const { data: memberships, error: membershipError } = await supabase
+    .from("organisation_memberships")
+    .select("organisation_id")
+    .eq("user_id", user.id)
+    .in("role", COHORT_MANAGER_ROLES);
+
+  if (membershipError || !memberships?.length) {
+    redirect("/organisation?schoolAccess=forbidden");
+  }
+
+  const organisationIds = memberships.map((membership) => membership.organisation_id);
+  const { data: school, error: schoolError } = await supabase
+    .from("schools")
+    .select("id")
+    .eq("id", schoolId)
+    .in("organisation_id", organisationIds)
+    .eq("application_status", "approved")
+    .maybeSingle();
+
+  if (schoolError || !school) {
+    redirect("/organisation?schoolAccess=school");
+  }
+
+  let admin;
+  try {
+    admin = createAdminClient();
+  } catch {
+    redirect("/organisation?schoolAccess=configuration");
+  }
+
+  const { data: invitation, error: invitationError } = await admin
+    .from("school_staff_invitations")
+    .insert({
+      school_id: school.id,
+      email,
+      role,
+      invited_by: user.id,
+      status: "pending",
+    })
+    .select("id")
+    .single();
+
+  if (invitationError || !invitation) {
+    redirect(invitationError?.code === "23505"
+      ? "/organisation?schoolAccess=duplicate"
+      : "/organisation?schoolAccess=failed");
+  }
+
+  const requestHeaders = await headers();
+  const origin = process.env.NEXT_PUBLIC_SITE_URL ??
+    requestHeaders.get("origin") ??
+    "https://ref-israe-azidors-projects.vercel.app";
+  const redirectTo = new URL("/auth/callback?next=/school", origin).toString();
+
+  const { data: inviteData, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
+    redirectTo,
+    data: { ref_school_invitation_id: invitation.id },
+  });
+
+  if (inviteError || !inviteData.user) {
+    await admin
+      .from("school_staff_invitations")
+      .update({ status: "failed", failure_code: "auth_invite_failed" })
+      .eq("id", invitation.id);
+    redirect("/organisation?schoolAccess=failed");
+  }
+
+  const { error: membershipInsertError } = await admin
+    .from("school_memberships")
+    .upsert({
+      school_id: school.id,
+      user_id: inviteData.user.id,
+      role,
+    }, { onConflict: "school_id,user_id" });
+
+  if (membershipInsertError) {
+    await admin
+      .from("school_staff_invitations")
+      .update({
+        status: "failed",
+        auth_user_id: inviteData.user.id,
+        failure_code: "membership_provision_failed",
+      })
+      .eq("id", invitation.id);
+    redirect("/organisation?schoolAccess=partial");
+  }
+
+  const { error: markSentError } = await admin
+    .from("school_staff_invitations")
+    .update({
+      status: "sent",
+      auth_user_id: inviteData.user.id,
+      sent_at: new Date().toISOString(),
+      failure_code: null,
+    })
+    .eq("id", invitation.id);
+
+  if (markSentError) {
+    redirect("/organisation?schoolAccess=partial");
+  }
+
+  revalidatePath("/organisation");
+  revalidatePath("/school");
+  redirect("/organisation?schoolAccess=sent");
 }
 
 export async function createCohort(formData: FormData) {
