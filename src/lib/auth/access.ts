@@ -9,7 +9,7 @@ export async function getUserDestination() {
   if (!user) return "/login";
 
   const [organisationResult, schoolResult, studentResult, facilitatorResult] = await Promise.all([
-    supabase.from("organisation_memberships").select("role").eq("user_id", user.id).limit(1),
+    supabase.from("organisation_memberships").select("role").eq("user_id", user.id),
     supabase.from("school_memberships").select("id").eq("user_id", user.id).limit(1),
     supabase.from("student_profiles").select("id").eq("user_id", user.id).maybeSingle(),
     supabase.from("organisation_memberships").select("id").eq("user_id", user.id).eq("role", "facilitator").limit(1),
