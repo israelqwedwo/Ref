@@ -48,6 +48,12 @@ const schoolApplicationPath = new URL(
 );
 const schoolApplicationSql = readFileSync(schoolApplicationPath, "utf8");
 
+const schoolStaffInvitationPath = new URL(
+  "../supabase/migrations/20270107000000_school_staff_invitations.sql",
+  import.meta.url,
+);
+const schoolStaffInvitationSql = readFileSync(schoolStaffInvitationPath, "utf8");
+
 const coreTables = [
   "organisations",
   "profiles",
@@ -58,6 +64,7 @@ const coreTables = [
   "cohorts",
   "student_profiles",
   "enrolments",
+  "school_staff_invitations",
 ];
 
 for (const table of coreTables) {
@@ -267,6 +274,28 @@ assert.ok(
 assert.ok(
   schoolApplicationSql.includes("grant update ("),
   "School application decisions must use a narrow update-column grant",
+);
+
+
+assert.ok(
+  schoolStaffInvitationSql.includes("where status in ('pending', 'sent')"),
+  "A school email must not receive duplicate active invitations",
+);
+assert.ok(
+  schoolStaffInvitationSql.includes("role in ('school_admin', 'school_staff')"),
+  "School invitation roles must be restricted to supported school roles",
+);
+assert.ok(
+  schoolStaffInvitationSql.includes("alter table public.school_staff_invitations enable row level security;"),
+  "School invitation records must have RLS enabled",
+);
+assert.ok(
+  schoolStaffInvitationSql.includes("revoke all on public.school_staff_invitations from anon, authenticated;"),
+  "School invitation records must not be accessible to browser roles",
+);
+assert.ok(
+  schoolStaffInvitationSql.includes("invited_by uuid not null references public.profiles(id)"),
+  "Every school invitation must retain the administrator who initiated it",
 );
 
 console.log(`Database migration checks passed (${coreTables.length} RLS-protected core tables, privacy boundaries, readiness automation, guarded transitions, and review audit).`);
