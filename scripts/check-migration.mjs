@@ -64,7 +64,6 @@ const coreTables = [
   "cohorts",
   "student_profiles",
   "enrolments",
-  "school_staff_invitations",
 ];
 
 for (const table of coreTables) {
