@@ -229,3 +229,42 @@ comment on table public.cohort_sessions is
   'Scheduled delivery sessions for a cohort.';
 comment on table public.attendance_records is
   'Attendance for verified students only; visible to assigned facilitators, programme managers, school administrators, and the student concerned.';
+
+
+-- Facilitators may access only the verified students in cohorts to which
+-- they are explicitly assigned. School staff remain excluded from student PII.
+create or replace function public.can_access_student(target_student_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.student_profiles sp
+    where sp.id = target_student_id
+      and sp.user_id = (select auth.uid())
+  )
+  or exists (
+    select 1
+    from public.enrolments e
+    join public.cohorts c on c.id = e.cohort_id
+    join public.schools s on s.id = c.school_id
+    where e.student_id = target_student_id
+      and (
+        exists (
+          select 1
+          from public.school_memberships sm
+          where sm.school_id = s.id
+            and sm.user_id = (select auth.uid())
+            and sm.role = 'school_admin'
+        )
+        or public.is_org_programme_member(s.organisation_id)
+        or (
+          e.status = 'verified'
+          and public.is_assigned_cohort_facilitator(c.id)
+        )
+      )
+  );
+$$;
