@@ -54,6 +54,13 @@ const schoolStaffInvitationPath = new URL(
 );
 const schoolStaffInvitationSql = readFileSync(schoolStaffInvitationPath, "utf8");
 
+const facilitatorAttendancePath = new URL(
+  "../supabase/migrations/20270108000000_facilitator_attendance.sql",
+  import.meta.url,
+);
+const facilitatorAttendanceSql = readFileSync(facilitatorAttendancePath, "utf8");
+
+
 const coreTables = [
   "organisations",
   "profiles",
@@ -298,3 +305,41 @@ assert.ok(
 );
 
 console.log(`Database migration checks passed (${coreTables.length} RLS-protected core tables, privacy boundaries, readiness automation, guarded transitions, and review audit).`);
+
+
+assert.ok(
+  facilitatorAttendanceSql.includes("create table public.cohort_facilitators"),
+  "Cohort facilitator assignments must have a dedicated table",
+);
+assert.ok(
+  facilitatorAttendanceSql.includes("m.role = 'facilitator'"),
+  "Only organisation members with the facilitator role may be assigned",
+);
+assert.ok(
+  facilitatorAttendanceSql.includes("create table public.cohort_sessions"),
+  "Cohort delivery sessions must have a dedicated table",
+);
+assert.ok(
+  facilitatorAttendanceSql.includes("create table public.attendance_records"),
+  "Attendance must be recorded per session and student",
+);
+assert.ok(
+  facilitatorAttendanceSql.includes("e.status = 'verified'"),
+  "Attendance may only be recorded for verified cohort students",
+);
+assert.ok(
+  facilitatorAttendanceSql.includes("public.is_assigned_cohort_facilitator(cs.cohort_id)"),
+  "Facilitator attendance access must be limited to assigned cohorts",
+);
+assert.ok(
+  facilitatorAttendanceSql.includes("alter table public.attendance_records enable row level security;"),
+  "Attendance records must have RLS enabled",
+);
+assert.ok(
+  facilitatorAttendanceSql.includes("from anon, authenticated;"),
+  "Attendance tables must use explicit grants rather than default privileges",
+);
+assert.ok(
+  facilitatorAttendanceSql.includes("e.status = 'verified'\n          and public.is_assigned_cohort_facilitator(c.id)"),
+  "Facilitators may access student identity only for verified students in assigned cohorts",
+);

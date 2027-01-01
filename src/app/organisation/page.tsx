@@ -1,7 +1,7 @@
 import { requirePortalRole } from "@/lib/auth/access";
 import { createClient } from "@/lib/supabase/server";
 import { PortalShell } from "@/components/portal-shell";
-import { createCohort, createSchoolApplication, inviteSchoolStaff, openCohortForApplications, reviewEnrolment, reviewSchoolApplication, scheduleCohort } from "./actions";
+import { assignCohortFacilitator, createCohortSession, createCohort, createSchoolApplication, inviteSchoolStaff, openCohortForApplications, reviewEnrolment, reviewSchoolApplication, scheduleCohort } from "./actions";
 
 type SchoolRow = {
   id: string;
@@ -25,6 +25,7 @@ type PendingSchoolApplicationRow = {
 type PendingEnrolmentRow = { id: string; cohort_id: string; student_id: string; created_at: string };
 type StudentNameRow = { id: string; full_name: string };
 type CohortLabelRow = { id: string; title: string };
+type FacilitatorOption = { user_id: string; profiles: { full_name: string | null } | { full_name: string | null }[] | null };
 
 type CohortRow = {
   id: string;
@@ -46,10 +47,10 @@ function label(value: string) {
   return value.replaceAll("_", " ");
 }
 
-type OrganisationPageProps = { searchParams: Promise<{ cohort?: string; review?: string; school?: string; schoolAccess?: string }> };
+type OrganisationPageProps = { searchParams: Promise<{ cohort?: string; review?: string; school?: string; schoolAccess?: string; delivery?: string }> };
 
 export default async function OrganisationPage({ searchParams }: OrganisationPageProps) {
-  const { cohort: cohortNotice, review: reviewNotice, school: schoolNotice, schoolAccess: schoolAccessNotice } = await searchParams;
+  const { cohort: cohortNotice, review: reviewNotice, school: schoolNotice, schoolAccess: schoolAccessNotice, delivery: deliveryNotice } = await searchParams;
   const user = await requirePortalRole("organisation");
   const supabase = await createClient();
 
@@ -99,6 +100,11 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
     : { data: [], error: null };
 
   const cohorts = (cohortData ?? []) as CohortRow[];
+  const { data: facilitatorData } = canCreateCohorts && organisationIds.length
+    ? await supabase.from("organisation_memberships").select("user_id, profiles(full_name)").in("organisation_id", organisationIds).eq("role", "facilitator")
+    : { data: [] };
+  const facilitatorOptions = (facilitatorData ?? []) as unknown as FacilitatorOption[];
+  const uniqueFacilitators = [...new Map(facilitatorOptions.map((item) => [item.user_id, item])).values()];
   const { data: organisation } = organisationIds.length
     ? await supabase
         .from("organisations")
@@ -191,6 +197,7 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
           {schoolAccessMessages[schoolAccessNotice]}
         </p>
       ) : null}
+      {deliveryNotice ? <p role="status" className="mb-6 rounded-xl border border-ink/10 bg-white px-4 py-3 text-sm text-ink/70">{({ assigned: "Facilitator assigned to the cohort.", "session-created": "Training session scheduled.", invalid: "Check the facilitator or session details.", forbidden: "You are not authorised to manage this cohort.", failed: "The delivery update could not be saved. Please try again." } as Record<string, string>)[deliveryNotice] ?? ""}</p> : null}
       {reviewNotice && reviewMessages[reviewNotice] ? (
         <p role="status" className="mb-6 rounded-xl border border-ink/10 bg-white px-4 py-3 text-sm text-ink/70">
           {reviewMessages[reviewNotice]}
@@ -202,10 +209,30 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
         </div>
       ) : (
         <>
-          <div id="overview" className="scroll-mt-28 grid gap-3 sm:grid-cols-3">
-            <Metric label="Schools" value={schools.length} detail="Within your organisation" />
-            <Metric label="Cohorts" value={cohorts.length} detail="Across your schools" />
-            <Metric label="Ready or scheduled" value={cohorts.filter((cohort) => ["ready", "scheduled", "in_progress"].includes(cohort.status)).length} detail="Cohorts moving into delivery" />
+          <section id="overview" className="scroll-mt-28 overflow-hidden rounded-[28px] bg-[#103d34] text-white shadow-soft">
+            <div className="grid gap-7 p-6 sm:p-8 lg:grid-cols-[1.2fr_0.8fr] lg:items-end">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#a8d9c7]">Your programme at a glance</p>
+                <h2 className="mt-3 max-w-xl text-2xl font-semibold tracking-tight sm:text-3xl">Build skills. Coordinate delivery. Track progress.</h2>
+                <p className="mt-3 max-w-xl text-sm leading-6 text-white/65">Manage your school network, review applications and keep every training cohort moving from setup into practical delivery.</p>
+              </div>
+              <div className="flex flex-wrap gap-2 lg:justify-end">
+                <a href="#setup" className="rounded-full bg-white px-4 py-2.5 text-xs font-bold text-[#103d34] transition hover:bg-[#e6f4ed]">Create a cohort</a>
+                <a href="#applications" className="rounded-full border border-white/25 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-white/10">Review students</a>
+                <a href="#delivery" className="rounded-full border border-white/25 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-white/10">Manage delivery</a>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 border-t border-white/10 sm:grid-cols-4">
+              <div className="border-r border-white/10 p-5"><p className="text-[10px] font-semibold uppercase tracking-wider text-white/55">Schools</p><p className="mt-2 text-3xl font-semibold tabular-nums">{schools.length}</p><p className="mt-1 text-[11px] text-white/50">In your network</p></div>
+              <div className="p-5 sm:border-r sm:border-white/10"><p className="text-[10px] font-semibold uppercase tracking-wider text-white/55">Cohorts</p><p className="mt-2 text-3xl font-semibold tabular-nums">{cohorts.length}</p><p className="mt-1 text-[11px] text-white/50">Across all schools</p></div>
+              <div className="border-r border-t border-white/10 p-5 sm:border-t-0"><p className="text-[10px] font-semibold uppercase tracking-wider text-white/55">Student reviews</p><p className="mt-2 text-3xl font-semibold tabular-nums">{pendingApplications.length}</p><p className="mt-1 text-[11px] text-white/50">Awaiting a decision</p></div>
+              <div className="border-t border-white/10 p-5 sm:border-t-0"><p className="text-[10px] font-semibold uppercase tracking-wider text-white/55">In delivery</p><p className="mt-2 text-3xl font-semibold tabular-nums">{cohorts.filter((cohort) => ["scheduled", "in_progress"].includes(cohort.status)).length}</p><p className="mt-1 text-[11px] text-white/50">Scheduled or active</p></div>
+            </div>
+          </section>
+          <div className="mt-5 grid gap-3 sm:grid-cols-3">
+            <Metric label="Pending school applications" value={pendingSchoolApplications.length} detail="School intake awaiting review" />
+            <Metric label="Cohorts ready to schedule" value={cohorts.filter((cohort) => cohort.status === "ready").length} detail="Verified student target reached" />
+            <Metric label="Facilitators available" value={uniqueFacilitators.length} detail="Registered in your organisation" />
           </div>
           <section id="schools" className="mt-9 scroll-mt-28">
             <div className="flex flex-wrap items-end justify-between gap-3">
@@ -435,10 +462,29 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
             {cohorts.length ? (
               <div className="mt-4 overflow-hidden rounded-2xl border border-ink/10 bg-white">
                 {cohorts.map((cohort, index) => (
-                  <div key={cohort.id} className={`flex flex-wrap items-center justify-between gap-3 p-5 ${index ? "border-t border-ink/10" : ""}`}>
+                  <div key={cohort.id} className={`flex flex-wrap items-start justify-between gap-3 p-5 ${index ? "border-t border-ink/10" : ""}`}>
                     <div><p className="font-semibold">{cohort.title}</p><p className="mt-1 text-xs text-ink/50">{relationName(cohort.trades)} · {schools.find((school) => school.id === cohort.school_id)?.name ?? "School"}</p></div>
                     <div className="text-right"><span className="rounded-full bg-paper px-3 py-1 text-[10px] font-bold capitalize">{label(cohort.status)}</span><p className="mt-2 text-xs text-ink/50">Target: {cohort.target_size}</p>
                       {cohort.shortfall_flag ? <p className="mt-2 text-[10px] font-semibold text-amber-700">Below target — review enrolment shortfall</p> : null}
+                      {canCreateCohorts ? <div className="mt-4 grid min-w-[230px] gap-3 text-left border-t border-ink/10 pt-3">
+                        <form action={assignCohortFacilitator} className="grid gap-2">
+                          <input type="hidden" name="cohort_id" value={cohort.id} />
+                          <label className="text-[10px] font-semibold text-ink/55">Assign facilitator
+                            <select required name="facilitator_user_id" className="mt-1 w-full rounded-lg border border-ink/15 bg-white px-2 py-2 text-xs">
+                              <option value="">Select facilitator</option>
+                              {uniqueFacilitators.map((item) => { const profile = Array.isArray(item.profiles) ? item.profiles[0] : item.profiles; return <option key={item.user_id} value={item.user_id}>{profile?.full_name || "Facilitator"} · {item.user_id.slice(0, 8)}</option>; })}
+                            </select>
+                          </label>
+                          <button disabled={!uniqueFacilitators.length} type="submit" className="rounded-full border border-forest/25 px-3 py-2 text-[10px] font-semibold text-forest disabled:opacity-40">Assign to cohort</button>
+                        </form>
+                        <form action={createCohortSession} className="grid gap-2 border-t border-ink/10 pt-3">
+                          <input type="hidden" name="cohort_id" value={cohort.id} />
+                          <label className="text-[10px] font-semibold text-ink/55">Session title<input required minLength={2} maxLength={160} name="title" placeholder="e.g. Practical workshop 1" className="mt-1 w-full rounded-lg border border-ink/15 px-2 py-2 text-xs" /></label>
+                          <label className="text-[10px] font-semibold text-ink/55">Starts<input required type="datetime-local" name="starts_at" className="mt-1 w-full rounded-lg border border-ink/15 px-2 py-2 text-xs" /></label>
+                          <label className="text-[10px] font-semibold text-ink/55">Ends<input required type="datetime-local" name="ends_at" className="mt-1 w-full rounded-lg border border-ink/15 px-2 py-2 text-xs" /></label>
+                          <button type="submit" className="rounded-full bg-forest px-3 py-2 text-[10px] font-semibold text-white">Add session</button>
+                        </form>
+                      </div> : null}
                       {canCreateCohorts && cohort.status === "draft" ? (
                         <form action={openCohortForApplications} className="mt-3">
                           <input type="hidden" name="cohort_id" value={cohort.id} />
