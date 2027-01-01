@@ -9,11 +9,6 @@ type SchoolRow = {
   region: string | null;
   district: string | null;
   application_status: string;
-  contact_name: string | null;
-  contact_email: string | null;
-  contact_phone: string | null;
-  application_note: string | null;
-  review_note: string | null;
 };
 
 type PendingSchoolApplicationRow = {
@@ -73,7 +68,7 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
   const { data: schoolData, error: schoolError } = organisationIds.length
     ? await supabase
         .from("schools")
-        .select("id, name, region, district, application_status, contact_name, contact_email, contact_phone, application_note, review_note")
+        .select("id, name, region, district, application_status")
         .in("organisation_id", organisationIds)
         .order("name")
     : { data: [], error: null };
