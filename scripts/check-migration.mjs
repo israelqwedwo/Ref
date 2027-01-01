@@ -42,6 +42,12 @@ const studentProfileInsertPath = new URL(
 );
 const studentProfileInsertSql = readFileSync(studentProfileInsertPath, "utf8");
 
+const schoolApplicationPath = new URL(
+  "../supabase/migrations/20270106000000_school_application_review.sql",
+  import.meta.url,
+);
+const schoolApplicationSql = readFileSync(schoolApplicationPath, "utf8");
+
 const coreTables = [
   "organisations",
   "profiles",
@@ -234,3 +240,32 @@ assert.ok(
 );
 
 console.log(`Database migration checks passed (${coreTables.length} RLS-protected core tables, privacy boundaries, readiness automation, guarded transitions, and review audit).`);
+
+assert.ok(
+  schoolApplicationSql.includes("application_status = 'pending_review'"),
+  "School applications must begin in pending review",
+);
+assert.ok(
+  schoolApplicationSql.includes("m.role in ('owner', 'super_admin', 'programme_admin')"),
+  "Only programme managers may register school applications",
+);
+assert.ok(
+  schoolApplicationSql.includes("m.role in ('owner', 'super_admin', 'programme_admin', 'reviewer')"),
+  "Only authorised programme members may review school applications",
+);
+assert.ok(
+  schoolApplicationSql.includes("new.application_status not in ('approved', 'rejected')"),
+  "School applications must use guarded approval or rejection transitions",
+);
+assert.ok(
+  schoolApplicationSql.includes("new.reviewed_by is distinct from (select auth.uid())"),
+  "School review actor attribution must match the authenticated reviewer",
+);
+assert.ok(
+  schoolApplicationSql.includes("grant insert ("),
+  "School application intake must use a narrow insert-column grant",
+);
+assert.ok(
+  schoolApplicationSql.includes("grant update ("),
+  "School application decisions must use a narrow update-column grant",
+);
