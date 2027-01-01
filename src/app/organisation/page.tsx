@@ -158,7 +158,7 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
     school: "Choose an approved school belonging to your organisation.",
     configuration: "Staff invitations are not configured yet. The platform administrator must add the server-only Supabase service-role key to the hosting environment.",
     duplicate: "An active invitation already exists for this email address at that school.",
-    failed: "The invitation could not be sent. Check the email provider configuration and try again.",
+    failed: "The invitation could not be sent. The address may already belong to a REF account, or email delivery may not be configured.",
     partial: "The invitation was sent, but school access could not be fully provisioned. Do not send another invitation; an administrator needs to repair this invitation record.",
   };
   const reviewMessages: Record<string, string> = {
