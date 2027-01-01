@@ -458,3 +458,65 @@ export async function scheduleCohort(formData: FormData) {
   revalidatePath("/student");
   redirect("/organisation?cohort=scheduled");
 }
+
+
+export async function assignCohortFacilitator(formData: FormData) {
+  const user = await requirePortalRole("organisation");
+  const cohortId = String(formData.get("cohort_id") ?? "").trim();
+  const facilitatorUserId = String(formData.get("facilitator_user_id") ?? "").trim();
+  if (!cohortId || !facilitatorUserId) redirect("/organisation?delivery=invalid");
+  const supabase = await createClient();
+  const { data: memberships, error } = await supabase.from("organisation_memberships").select("organisation_id").eq("user_id", user.id).in("role", COHORT_MANAGER_ROLES);
+  if (error || !memberships?.length) redirect("/organisation?delivery=forbidden");
+  const organisationIds = memberships.map((item) => item.organisation_id);
+  const { data: cohort } = await supabase.from("cohorts").select("id, school_id, schools(organisation_id)").eq("id", cohortId).maybeSingle();
+  const schoolRelation = cohort?.schools as { organisation_id: string } | { organisation_id: string }[] | null;
+  const cohortOrgId = Array.isArray(schoolRelation) ? schoolRelation[0]?.organisation_id : schoolRelation?.organisation_id;
+  if (!cohort || !cohortOrgId || !organisationIds.includes(cohortOrgId)) redirect("/organisation?delivery=forbidden");
+  const { data: facilitator } = await supabase.from("organisation_memberships").select("id").eq("organisation_id", cohortOrgId).eq("user_id", facilitatorUserId).eq("role", "facilitator").maybeSingle();
+  if (!facilitator) redirect("/organisation?delivery=invalid");
+  const { error: insertError } = await supabase.from("cohort_facilitators").insert({ cohort_id: cohortId, facilitator_user_id: facilitatorUserId, assigned_by: user.id });
+  if (insertError && insertError.code !== "23505") redirect("/organisation?delivery=failed");
+  revalidatePath("/organisation");
+  revalidatePath("/facilitator");
+  redirect("/organisation?delivery=assigned");
+}
+
+export async function createCohortSession(formData: FormData) {
+  const user = await requirePortalRole("organisation");
+  const cohortId = String(formData.get("cohort_id") ?? "").trim();
+  const title = String(formData.get("title") ?? "").trim();
+  const startsAt = new Date(String(formData.get("starts_at") ?? ""));
+  const endsAt = new Date(String(formData.get("ends_at") ?? ""));
+  if (!cohortId || title.length < 2 || title.length > 160 || Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime()) || endsAt <= startsAt) redirect("/organisation?delivery=invalid");
+  const supabase = await createClient();
+  const { data: memberships } = await supabase.from("organisation_memberships").select("organisation_id").eq("user_id", user.id).in("role", COHORT_MANAGER_ROLES);
+  if (!memberships?.length) redirect("/organisation?delivery=forbidden");
+  const { data: cohort } = await supabase.from("cohorts").select("id, school_id, schools(organisation_id)").eq("id", cohortId).maybeSingle();
+  const relation = cohort?.schools as { organisation_id: string } | { organisation_id: string }[] | null;
+  const orgId = Array.isArray(relation) ? relation[0]?.organisation_id : relation?.organisation_id;
+  if (!cohort || !orgId || !memberships.some((item) => item.organisation_id === orgId)) redirect("/organisation?delivery=forbidden");
+  const { error } = await supabase.from("cohort_sessions").insert({ cohort_id: cohortId, title, starts_at: startsAt.toISOString(), ends_at: endsAt.toISOString(), created_by: user.id });
+  if (error) redirect("/organisation?delivery=failed");
+  revalidatePath("/organisation");
+  revalidatePath("/facilitator");
+  revalidatePath("/school");
+  redirect("/organisation?delivery=session-created");
+}
+
+export async function markAttendance(formData: FormData) {
+  const user = await requirePortalRole("facilitator");
+  const sessionId = String(formData.get("session_id") ?? "").trim();
+  const studentId = String(formData.get("student_id") ?? "").trim();
+  const status = String(formData.get("status") ?? "");
+  const note = String(formData.get("note") ?? "").trim();
+  if (!sessionId || !studentId || !["present", "absent", "late", "excused"].includes(status) || note.length > 500) redirect("/facilitator?attendance=invalid");
+  const supabase = await createClient();
+  const { data: session } = await supabase.from("cohort_sessions").select("id, cohort_id").eq("id", sessionId).maybeSingle();
+  if (!session) redirect("/facilitator?attendance=unavailable");
+  const { error } = await supabase.from("attendance_records").upsert({ session_id: sessionId, student_id: studentId, status, note: note || null, marked_by: user.id, marked_at: new Date().toISOString(), updated_at: new Date().toISOString() }, { onConflict: "session_id,student_id" });
+  if (error) redirect("/facilitator?attendance=failed");
+  revalidatePath("/facilitator");
+  revalidatePath("/student");
+  redirect("/facilitator?attendance=saved");
+}
