@@ -1,7 +1,7 @@
 import { requirePortalRole } from "@/lib/auth/access";
 import { createClient } from "@/lib/supabase/server";
 import { PortalShell } from "@/components/portal-shell";
-import { createCohort, createSchoolApplication, openCohortForApplications, reviewEnrolment, reviewSchoolApplication, scheduleCohort } from "./actions";
+import { createCohort, createSchoolApplication, inviteSchoolStaff, openCohortForApplications, reviewEnrolment, reviewSchoolApplication, scheduleCohort } from "./actions";
 
 type SchoolRow = {
   id: string;
@@ -46,10 +46,10 @@ function label(value: string) {
   return value.replaceAll("_", " ");
 }
 
-type OrganisationPageProps = { searchParams: Promise<{ cohort?: string; review?: string; school?: string }> };
+type OrganisationPageProps = { searchParams: Promise<{ cohort?: string; review?: string; school?: string; schoolAccess?: string }> };
 
 export default async function OrganisationPage({ searchParams }: OrganisationPageProps) {
-  const { cohort: cohortNotice, review: reviewNotice, school: schoolNotice } = await searchParams;
+  const { cohort: cohortNotice, review: reviewNotice, school: schoolNotice, schoolAccess: schoolAccessNotice } = await searchParams;
   const user = await requirePortalRole("organisation");
   const supabase = await createClient();
 
@@ -151,6 +151,16 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
     stale: "That school application has already been reviewed or is no longer available.",
     failed: "The school application could not be saved. Please try again.",
   };
+  const schoolAccessMessages: Record<string, string> = {
+    sent: "The invitation email was sent and the school membership was provisioned. The staff member must accept the invitation before signing in.",
+    invalid: "Enter a valid email address, select a school and choose a valid access role.",
+    forbidden: "Only authorised programme managers can invite school staff.",
+    school: "Choose an approved school belonging to your organisation.",
+    configuration: "Staff invitations are not configured yet. The platform administrator must add the server-only Supabase service-role key to the hosting environment.",
+    duplicate: "An active invitation already exists for this email address at that school.",
+    failed: "The invitation could not be sent. Check the email provider configuration and try again.",
+    partial: "The invitation was sent, but school access could not be fully provisioned. Do not send another invitation; an administrator needs to repair this invitation record.",
+  };
   const reviewMessages: Record<string, string> = {
     updated: "The application decision has been saved.",
     invalid: "The application decision was not valid.",
@@ -174,6 +184,11 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
       {schoolNotice && schoolMessages[schoolNotice] ? (
         <p role="status" className="mb-6 rounded-xl border border-ink/10 bg-white px-4 py-3 text-sm text-ink/70">
           {schoolMessages[schoolNotice]}
+        </p>
+      ) : null}
+      {schoolAccessNotice && schoolAccessMessages[schoolAccessNotice] ? (
+        <p role="status" className="mb-6 rounded-xl border border-ink/10 bg-white px-4 py-3 text-sm text-ink/70">
+          {schoolAccessMessages[schoolAccessNotice]}
         </p>
       ) : null}
       {reviewNotice && reviewMessages[reviewNotice] ? (
@@ -298,6 +313,47 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
               <p className="mt-4 border-t border-ink/10 pt-4 text-[11px] leading-5 text-ink/45">Approval creates an approved school record for cohort setup. School staff accounts and access must be provisioned separately.</p>
             </div> : null}
           </section>
+          {canCreateCohorts ? (
+            <section id="school-access" className="mt-10 scroll-mt-28 rounded-2xl border border-ink/10 bg-white p-5 shadow-soft sm:p-7">
+              <p className="eyebrow">School access</p>
+              <h2 className="mt-2 text-xl font-semibold">Invite school staff</h2>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-ink/55">
+                Invite an authorised representative to the workspace of an approved school. Their account will be linked to that school only.
+              </p>
+              {schools.some((school) => school.application_status === "approved") ? (
+                <form action={inviteSchoolStaff} className="mt-5 grid gap-4 md:grid-cols-3">
+                  <label className="block">
+                    <span className="text-xs font-semibold text-ink/65">Approved school</span>
+                    <select required name="school_id" className="mt-1.5 w-full rounded-xl border border-ink/15 bg-white px-3 py-3 text-sm">
+                      <option value="">Select a school</option>
+                      {schools.filter((school) => school.application_status === "approved").map((school) => (
+                        <option key={school.id} value={school.id}>{school.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-semibold text-ink/65">Staff email</span>
+                    <input required type="email" maxLength={254} name="email" autoComplete="email" placeholder="staff@school.edu" className="mt-1.5 w-full rounded-xl border border-ink/15 bg-white px-3 py-3 text-sm" />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-semibold text-ink/65">Access level</span>
+                    <select name="role" defaultValue="school_staff" className="mt-1.5 w-full rounded-xl border border-ink/15 bg-white px-3 py-3 text-sm">
+                      <option value="school_staff">School staff — cohort overview</option>
+                      <option value="school_admin">School administrator — includes student records</option>
+                    </select>
+                  </label>
+                  <div className="md:col-span-3">
+                    <button type="submit" className="rounded-full bg-forest px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#104b3c]">Send school invitation</button>
+                  </div>
+                </form>
+              ) : (
+                <p className="mt-4 rounded-xl bg-paper p-4 text-sm text-ink/55">Approve a school application before inviting its staff.</p>
+              )}
+              <p className="mt-4 rounded-xl bg-paper p-4 text-xs leading-5 text-ink/55">
+                School staff can view operational cohort information. School administrators can also access student records, so grant that role only to trusted people with a genuine safeguarding need. Invitations require the server-only Supabase service-role key and a working Supabase email sender.
+              </p>
+            </section>
+          ) : null}
           {canCreateCohorts ? (
             <section id="setup" className="mt-10 scroll-mt-28 rounded-2xl border border-ink/10 bg-white p-5 shadow-soft sm:p-7">
               <p className="eyebrow">Programme setup</p>
