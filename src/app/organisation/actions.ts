@@ -7,6 +7,100 @@ import { createClient } from "@/lib/supabase/server";
 
 const COHORT_MANAGER_ROLES = ["owner", "super_admin", "programme_admin"];
 
+
+export async function createSchoolApplication(formData: FormData) {
+  const user = await requirePortalRole("organisation");
+  const name = String(formData.get("name") ?? "").trim();
+  const region = String(formData.get("region") ?? "").trim();
+  const district = String(formData.get("district") ?? "").trim();
+  const address = String(formData.get("address") ?? "").trim();
+  const contactName = String(formData.get("contact_name") ?? "").trim();
+  const contactEmail = String(formData.get("contact_email") ?? "").trim().toLowerCase();
+  const contactPhone = String(formData.get("contact_phone") ?? "").trim();
+  const applicationNote = String(formData.get("application_note") ?? "").trim();
+
+  if (name.length < 2 || name.length > 180 ||
+      region.length > 100 || district.length > 100 || address.length > 500 ||
+      contactName.length > 160 || contactEmail.length > 254 || contactPhone.length > 32 ||
+      applicationNote.length > 2000 ||
+      (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail))) {
+    redirect("/organisation?school=invalid");
+  }
+
+  const supabase = await createClient();
+  const { data: memberships, error: membershipError } = await supabase
+    .from("organisation_memberships")
+    .select("organisation_id")
+    .eq("user_id", user.id)
+    .in("role", COHORT_MANAGER_ROLES);
+
+  if (membershipError || !memberships?.length) {
+    redirect("/organisation?school=forbidden");
+  }
+
+  const organisationId = memberships[0].organisation_id;
+  const { error } = await supabase.from("schools").insert({
+    organisation_id: organisationId,
+    name,
+    region: region || null,
+    district: district || null,
+    address: address || null,
+    contact_name: contactName || null,
+    contact_email: contactEmail || null,
+    contact_phone: contactPhone || null,
+    application_note: applicationNote || null,
+    application_status: "pending_review",
+  });
+
+  if (error) redirect("/organisation?school=failed");
+
+  revalidatePath("/organisation");
+  redirect("/organisation?school=created");
+}
+
+export async function reviewSchoolApplication(formData: FormData) {
+  const user = await requirePortalRole("organisation");
+  const schoolId = String(formData.get("school_id") ?? "").trim();
+  const decision = String(formData.get("decision") ?? "");
+  const reviewNote = String(formData.get("review_note") ?? "").trim();
+
+  if (!schoolId || !["approved", "rejected"].includes(decision) || reviewNote.length > 2000) {
+    redirect("/organisation?school=invalid");
+  }
+
+  const supabase = await createClient();
+  const { data: memberships, error: membershipError } = await supabase
+    .from("organisation_memberships")
+    .select("organisation_id")
+    .eq("user_id", user.id)
+    .in("role", ["owner", "super_admin", "programme_admin", "reviewer"]);
+
+  if (membershipError || !memberships?.length) {
+    redirect("/organisation?school=forbidden");
+  }
+
+  const organisationIds = memberships.map((membership) => membership.organisation_id);
+  const { data: updated, error } = await supabase
+    .from("schools")
+    .update({
+      application_status: decision,
+      reviewed_by: user.id,
+      reviewed_at: new Date().toISOString(),
+      review_note: reviewNote || null,
+    })
+    .eq("id", schoolId)
+    .in("organisation_id", organisationIds)
+    .eq("application_status", "pending_review")
+    .select("id")
+    .maybeSingle();
+
+  if (error || !updated) redirect("/organisation?school=stale");
+
+  revalidatePath("/organisation");
+  revalidatePath("/school");
+  redirect("/organisation?school=updated");
+}
+
 export async function createCohort(formData: FormData) {
   const user = await requirePortalRole("organisation");
   const schoolId = String(formData.get("school_id") ?? "").trim();
