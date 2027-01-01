@@ -88,10 +88,12 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
   const canReviewApplications = (memberships ?? []).some((membership) =>
     ["owner", "super_admin", "programme_admin", "reviewer"].includes(membership.role),
   );
-  const { data: pendingData, error: pendingError } = canReviewApplications
+  const cohortIds = cohorts.map((cohort) => cohort.id);
+  const { data: pendingData, error: pendingError } = canReviewApplications && cohortIds.length
     ? await supabase
         .from("enrolments")
         .select("id, cohort_id, student_id, created_at")
+        .in("cohort_id", cohortIds)
         .eq("status", "pending_review")
         .order("created_at", { ascending: true })
     : { data: [], error: null };
@@ -152,12 +154,12 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
         </div>
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div id="overview" className="scroll-mt-28 grid gap-3 sm:grid-cols-3">
             <Metric label="Schools" value={schools.length} detail="Within your organisation" />
             <Metric label="Cohorts" value={cohorts.length} detail="Across your schools" />
             <Metric label="Ready or scheduled" value={cohorts.filter((cohort) => ["ready", "scheduled", "in_progress"].includes(cohort.status)).length} detail="Cohorts moving into delivery" />
           </div>
-          <section className="mt-9">
+          <section id="schools" className="mt-9 scroll-mt-28">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div><p className="eyebrow">Programme network</p><h2 className="mt-2 text-xl font-semibold">Participating schools</h2></div>
               <p className="text-xs text-ink/45">Showing {schools.length} {schools.length === 1 ? "school" : "schools"}</p>
@@ -183,7 +185,7 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
             ) : <EmptyState title="No schools have been added yet" text="Approved school records will appear here when they are provisioned for your organisation." />}
           </section>
           {canCreateCohorts ? (
-            <section className="mt-10 rounded-2xl border border-ink/10 bg-white p-5 shadow-soft sm:p-7">
+            <section id="setup" className="mt-10 scroll-mt-28 rounded-2xl border border-ink/10 bg-white p-5 shadow-soft sm:p-7">
               <p className="eyebrow">Programme setup</p>
               <h2 className="mt-2 text-xl font-semibold">Create a training cohort</h2>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-ink/55">
@@ -229,7 +231,7 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
             </section>
           ) : null}
           {canReviewApplications ? (
-            <section className="mt-10 rounded-2xl border border-ink/10 bg-white p-5 shadow-soft sm:p-7">
+            <section id="applications" className="mt-10 scroll-mt-28 rounded-2xl border border-ink/10 bg-white p-5 shadow-soft sm:p-7">
               <p className="eyebrow">Student applications</p>
               <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
                 <h2 className="text-xl font-semibold">Pending review</h2>
@@ -258,7 +260,7 @@ export default async function OrganisationPage({ searchParams }: OrganisationPag
               )}
             </section>
           ) : null}
-          <section className="mt-10">
+          <section id="delivery" className="mt-10 scroll-mt-28">
             <p className="eyebrow">Training delivery</p><h2 className="mt-2 text-xl font-semibold">Cohort overview</h2>
             {cohorts.length ? (
               <div className="mt-4 overflow-hidden rounded-2xl border border-ink/10 bg-white">
