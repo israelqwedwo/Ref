@@ -134,11 +134,32 @@ export async function reviewEnrolment(formData: FormData) {
   const supabase = await createClient();
   const { data: reviewerMemberships, error: membershipError } = await supabase
     .from("organisation_memberships")
-    .select("id")
+    .select("organisation_id")
     .eq("user_id", user.id)
     .in("role", ["owner", "super_admin", "programme_admin", "reviewer"]);
 
   if (membershipError || !reviewerMemberships?.length) {
+    redirect("/organisation?review=forbidden");
+  }
+
+  const organisationIds = reviewerMemberships.map((membership) => membership.organisation_id);
+  const { data: schools, error: schoolError } = await supabase
+    .from("schools")
+    .select("id")
+    .in("organisation_id", organisationIds);
+  const schoolIds = (schools ?? []).map((school) => school.id);
+
+  if (schoolError || !schoolIds.length) {
+    redirect("/organisation?review=forbidden");
+  }
+
+  const { data: organisationCohorts, error: cohortError } = await supabase
+    .from("cohorts")
+    .select("id")
+    .in("school_id", schoolIds);
+
+  const organisationCohortIds = (organisationCohorts ?? []).map((cohort) => cohort.id);
+  if (cohortError || !organisationCohortIds.length) {
     redirect("/organisation?review=forbidden");
   }
 
@@ -150,6 +171,7 @@ export async function reviewEnrolment(formData: FormData) {
       reviewed_at: new Date().toISOString(),
     })
     .eq("id", enrolmentId)
+    .in("cohort_id", organisationCohortIds)
     .eq("status", "pending_review")
     .select("id")
     .maybeSingle();
